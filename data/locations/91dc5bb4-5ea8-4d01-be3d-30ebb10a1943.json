@@ -1,0 +1,24 @@
+{
+    "id": "91dc5bb4-5ea8-4d01-be3d-30ebb10a1943",
+    "name": "North Oak House",
+    "nexus_id": "39257",
+    "category": "new-location",
+    "coordinates": [
+        66.4736,
+        873.1233,
+        131.1815
+    ],
+    "yaw": -94.2705,
+    "tags": [
+        "apartment",
+        "house",
+        "kitsch"
+    ],
+    "authors": [
+        "K4g3K1tsun3"
+    ],
+    "description": "Upgrade V’s lifestyle with North Oak House, a custom player residence situated at the foot of the North Oak hills, right next to the iconic North Oak roundabout. This home blends Westbrook luxury with distinct architectural elements and decor inspired by Terra Cognita and the NC Spaceport.",
+    "status": "published",
+    "added_at": "2026-11-22T20:22:00.196Z",
+    "modified_at": "2026-11-22T20:22:00.196Z"
+}

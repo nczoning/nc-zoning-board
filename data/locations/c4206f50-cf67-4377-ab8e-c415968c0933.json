@@ -1,0 +1,25 @@
+{
+    "id": "c4206f50-cf67-4377-ab8e-c415968c0933",
+    "name": "Badlands UFO - New Player Home",
+    "nexus_id": "39225",
+    "category": "new-location",
+    "coordinates": [
+        3719.9768,
+        -124.8153,
+        197.7029
+    ],
+    "yaw": -101.7118,
+    "tags": [
+        "apartment",
+        "house",
+        "nomad",
+        "photos"
+    ],
+    "authors": [
+        "RedCatch22"
+    ],
+    "description": "Something strange has been spotted in Night City's skies... Some say it's a UFO. But you know It's your new player home in the Badlands!",
+    "status": "published",
+    "added_at": "2026-11-22T10:14:36.787Z",
+    "modified_at": "2026-11-22T10:14:36.787Z"
+}

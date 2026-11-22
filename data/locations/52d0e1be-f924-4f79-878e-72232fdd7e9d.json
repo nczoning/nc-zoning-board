@@ -1,0 +1,23 @@
+{
+    "id": "52d0e1be-f924-4f79-878e-72232fdd7e9d",
+    "name": "Legion Japantown Apartment",
+    "nexus_id": "23851",
+    "category": "location-overhaul",
+    "coordinates": [
+        -784.1976,
+        978.4833,
+        28.2095
+    ],
+    "yaw": 96.4,
+    "tags": [
+        "apartment",
+        "house"
+    ],
+    "authors": [
+        "LegionDCLXVl"
+    ],
+    "description": "Hello fellow Human,this is my take on the Japantown Apartment, clean, tidy and cozy.I really hope u enjoy u'r stay and wish u a very nice day :)",
+    "status": "published",
+    "added_at": "2026-11-22T10:14:48.317Z",
+    "modified_at": "2026-11-22T10:14:48.317Z"
+}

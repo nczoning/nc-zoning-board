@@ -1,0 +1,23 @@
+{
+    "id": "36cbf5a2-bca0-4372-aa9f-110d3802ebe2",
+    "name": "RATHOLE - RANCHO CORONADO",
+    "nexus_id": "38782",
+    "category": "new-location",
+    "coordinates": [
+        31.6767,
+        -1716.4194,
+        3.6397
+    ],
+    "yaw": 174.7632,
+    "tags": [
+        "apartment",
+        "entropism"
+    ],
+    "authors": [
+        "RATH0L3"
+    ],
+    "description": "A techie cultist croaked, and his hermetic home got popped and raided by 6th Street. They left the door open...why not MOVE IN?",
+    "status": "published",
+    "added_at": "2026-11-22T10:14:43.942Z",
+    "modified_at": "2026-11-22T10:14:43.942Z"
+}
