@@ -1,0 +1,24 @@
+{
+    "id": "5ad9dc99-29f6-4152-a5e3-fdf2611732ad",
+    "name": "Judy's Apartment00 Enhanced",
+    "nexus_id": "39788",
+    "category": "location-overhaul",
+    "coordinates": [
+        -904.1943,
+        1868.4657,
+        42.3618
+    ],
+    "yaw": -104.0906,
+    "tags": [
+        "apartment",
+        "house",
+        "kitsch"
+    ],
+    "authors": [
+        "yuyu69"
+    ],
+    "description": "A more comfortable place for Judy (and V) to call home.",
+    "status": "published",
+    "added_at": "2026-11-27T21:50:24.817Z",
+    "modified_at": "2026-11-27T21:50:24.817Z"
+}

@@ -1,0 +1,25 @@
+{
+    "id": "1da23348-4e12-437d-98bc-24722c0665a6",
+    "name": "CYB3RSN4K3 _ DOGHAUS RELOADED - INTERACTIVE - 2.5 COMPATIBLE",
+    "nexus_id": "28345",
+    "category": "location-overhaul",
+    "coordinates": [
+        -2238.364,
+        -2555.8579,
+        80.301
+    ],
+    "yaw": -134.8165,
+    "tags": [
+        "apartment",
+        "corpo",
+        "house",
+        "kitsch"
+    ],
+    "authors": [
+        "cyb3rsn4k34li3n"
+    ],
+    "description": "Dogtown Apartment, renovated, and interactive. World Builder native edit, compatible with the Apartment Cats mod.",
+    "status": "published",
+    "added_at": "2026-11-27T21:46:07.027Z",
+    "modified_at": "2026-11-27T21:46:07.027Z"
+}
