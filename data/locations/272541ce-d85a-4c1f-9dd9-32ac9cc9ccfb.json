@@ -1,0 +1,22 @@
+{
+    "id": "272541ce-d85a-4c1f-9dd9-32ac9cc9ccfb",
+    "name": "Photo Studio - Watson",
+    "nexus_id": "39942",
+    "category": "other",
+    "coordinates": [
+        -1569.3579,
+        1439.2783,
+        18.3228
+    ],
+    "yaw": 174.5685,
+    "tags": [
+        "photos"
+    ],
+    "authors": [
+        "lycanicorn"
+    ],
+    "description": "A small studio with Neon Rooms, a Green Room, a pure white Room, and no outside lighting for VP Purposes",
+    "status": "published",
+    "added_at": "2026-11-30T21:32:45.827Z",
+    "modified_at": "2026-11-30T21:32:45.827Z"
+}
