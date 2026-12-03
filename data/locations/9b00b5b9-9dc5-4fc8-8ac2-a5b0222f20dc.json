@@ -1,0 +1,21 @@
+{
+    "id": "9b00b5b9-9dc5-4fc8-8ac2-a5b0222f20dc",
+    "name": "MarkX24",
+    "nexus_id": "40167",
+    "category": "new-location",
+    "coordinates": [
+        -875.292,
+        1876.9741,
+        37.3495
+    ],
+    "tags": [
+        "shop"
+    ],
+    "authors": [
+        "Tekilor"
+    ],
+    "description": "Enterable MarkX24 convenience store with detailed interior and NPCs (Night City Extended Shops).",
+    "status": "published",
+    "added_at": "2026-12-03T08:54:25.101Z",
+    "modified_at": "2026-12-03T08:54:25.101Z"
+}

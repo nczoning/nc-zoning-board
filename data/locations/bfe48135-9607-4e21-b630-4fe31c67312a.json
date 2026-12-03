@@ -1,0 +1,21 @@
+{
+    "id": "bfe48135-9607-4e21-b630-4fe31c67312a",
+    "name": "Project Open World - Ganymede 100 complete interior",
+    "nexus_id": "40345",
+    "category": "new-location",
+    "coordinates": [
+        -1182.4,
+        1858.5,
+        23.3
+    ],
+    "tags": [
+        "entropism"
+    ],
+    "authors": [
+        "MrCole"
+    ],
+    "description": "Completely unlocked and navmeshed apartment building on Ganymede x Kennedy Ave. 1st PoC for unlocking NC.",
+    "status": "published",
+    "added_at": "2026-12-03T08:54:11.109Z",
+    "modified_at": "2026-12-03T08:54:11.109Z"
+}

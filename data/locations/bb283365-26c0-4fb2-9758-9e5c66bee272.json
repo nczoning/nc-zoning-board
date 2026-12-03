@@ -1,0 +1,21 @@
+{
+    "id": "bb283365-26c0-4fb2-9758-9e5c66bee272",
+    "name": "Neon Wash",
+    "nexus_id": "40167",
+    "category": "new-location",
+    "coordinates": [
+        -1312.7742,
+        1371.0988,
+        20.99
+    ],
+    "tags": [
+        "shop"
+    ],
+    "authors": [
+        "Tekilor"
+    ],
+    "description": "Enterable neighborhood laundromat with detailed interior and NPCs (Night City Extended Shops)",
+    "status": "published",
+    "added_at": "2026-12-03T08:54:30.893Z",
+    "modified_at": "2026-12-03T08:54:30.893Z"
+}
