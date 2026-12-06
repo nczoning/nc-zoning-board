@@ -1,0 +1,24 @@
+{
+    "id": "e1f26c2f-f6f9-448e-bc90-8198e4399e29",
+    "name": "TBugs apartment",
+    "nexus_id": "40284",
+    "category": "new-location",
+    "coordinates": [
+        -1197.0217,
+        1980.4144,
+        17.3576
+    ],
+    "yaw": -119.0166,
+    "tags": [
+        "apartment",
+        "entropism",
+        "house"
+    ],
+    "authors": [
+        "LiquidBronze"
+    ],
+    "description": "This is a completed apartment for T-Bug",
+    "status": "published",
+    "added_at": "2026-12-06T19:52:46.100Z",
+    "modified_at": "2026-12-06T19:52:46.100Z"
+}

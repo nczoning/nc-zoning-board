@@ -1,0 +1,25 @@
+{
+    "id": "ae6491a1-ebcc-43d6-ba8c-21b2ce7be1d3",
+    "name": "Judy's Underwater Apartment",
+    "nexus_id": "40621",
+    "category": "new-location",
+    "coordinates": [
+        -884.0251,
+        834.3112,
+        -4.1576
+    ],
+    "yaw": -72.9393,
+    "tags": [
+        "apartment",
+        "entropism",
+        "house",
+        "quest"
+    ],
+    "authors": [
+        "PixxieStyxx"
+    ],
+    "description": "A scenic underwater apartment in Japantown belonging to Judy.",
+    "status": "published",
+    "added_at": "2026-12-06T21:26:51.413Z",
+    "modified_at": "2026-12-06T21:26:51.413Z"
+}

@@ -1,0 +1,25 @@
+{
+    "id": "2a8476a6-9177-47a3-8a0e-179cb9df5870",
+    "name": "Hideout in the Sewers",
+    "nexus_id": "40611",
+    "category": "new-location",
+    "coordinates": [
+        -1077.3638,
+        -1338.6135,
+        7.5384
+    ],
+    "yaw": -126.7204,
+    "tags": [
+        "apartment",
+        "entertainment",
+        "house",
+        "infrastructure"
+    ],
+    "authors": [
+        "Rodrigo51098"
+    ],
+    "description": "A hidden hideout beneath Santo Domingo, with a story that unfolds as you explore it.",
+    "status": "published",
+    "added_at": "2026-12-06T19:53:20.208Z",
+    "modified_at": "2026-12-06T19:53:20.208Z"
+}
