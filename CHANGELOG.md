@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Mods:** the fields a mod's locations share (category, authors, credits, description, tags) are stored once on the mod. Editing the mod in the dashboard updates every location that still has the old value; a location with its own value keeps it.
+- **Admin:** each location shows its mod and which fields it holds for itself, and a mod editor says how many locations a change will reach before you save. A mod can have a display name for the map when its Nexus title reads badly.
+
 ### Fixed
 
 - **Submit form:** coordinates on an added location are checked as you type, and the wrong box is outlined, the same as the first location's.
