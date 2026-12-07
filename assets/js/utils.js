@@ -433,12 +433,14 @@ NCZ.modGroupKey = function (mod) {
 
 // A location's name as shown inside its mod's group: the mod title is already
 // the group's heading, so "More Ownable Buildings - Ranch House 01" reads as
-// "Ranch House 01". Falls back to the full name when nothing would be left, or
-// when the name does not start with the title.
+// "Ranch House 01". Only a title followed by a separator (- – — : |) is a
+// prefix: "Night City Expanded Shops" under a mod titled "Night City" is one
+// name, and keeps it. Falls back to the full name when nothing would be left.
 NCZ.stripModPrefix = function (name, modName) {
   if (!modName || !name.toLowerCase().startsWith(modName.toLowerCase())) return name;
-  const rest = name.slice(modName.length).replace(/^[\s\-–—:|]+/, "");
-  return rest || name;
+  const rest = name.slice(modName.length);
+  if (!/^\s*[-–—:|]/.test(rest)) return name;
+  return rest.replace(/^[\s\-–—:|]+/, "") || name;
 };
 
 // ── Submission form ──────────────────────────────────────────────────────────
