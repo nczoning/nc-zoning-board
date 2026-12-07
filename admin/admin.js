@@ -104,10 +104,10 @@
     // wide screen, where the pane is beside the list rather than over it.
     detailTab: null,          // 'locations' | 'tags' | 'queue' | null
     queueStatus: 'pending',   // '' for every status
-    // The queue's mini-map, held so it can be torn down before its container
-    // is replaced. A Leaflet map on a removed node keeps its resize and zoom
-    // handlers, and every review opened would leave another one behind.
-    reviewMap: null,
+    // Each pane's mini-map, keyed by tab, held so it can be torn down before
+    // its container is replaced. A Leaflet map on a removed node keeps its
+    // resize and zoom handlers, and every record opened would leave one behind.
+    miniMaps: { queue: null, locations: null },
     editing: false,           // detail view vs. the form; see selectLocation
     // District is computed by the materializer, not stored on the record, so it
     // is learned from /v1/locations when the Overview loads. Published records
@@ -799,6 +799,9 @@
         loc.admin_notes || '')),
     );
 
+    // Under the coordinates it follows, so the pin moves where the eye already is.
+    form.querySelector('[data-field="coordinates"]').after(locationMap(loc, form));
+
     const dirtyLabel = h('span', { class: 'dirty-summary' });
     const saveBtn = h('button', { class: 'btn', type: 'button', text: isNew ? 'Create' : 'Save changes' });
 
@@ -948,6 +951,7 @@
     // This clears the pane itself rather than going through selectLocation, so
     // it has to unwind the stacked-layout view switch on its own.
     closeDetail();
+    releaseMiniMap('locations');
     await loadLocations();
     replace($('#loc-editor'), h('p', { class: 'muted', text: 'Select a location to view it, or create a new one.' }));
   }
@@ -1028,6 +1032,7 @@
         row('Updated on Nexus', loc.nexus_updated_at ? timeEl(loc.nexus_updated_at) : null),
         row('Install files', archivesCell(loc)),
       )),
+      locationMap(loc),
       h('div', { class: 'editor-actions' },
         h('button', {
           class: 'btn', type: 'button', text: 'Edit',
@@ -1058,6 +1063,7 @@
     clearBanner();
     if (id === null) {
       closeDetail();
+      releaseMiniMap('locations');
       renderLocations();
       return replace($('#loc-editor'),
         h('p', { class: 'muted', text: 'Select a location to view it, or create a new one.' }));
@@ -1601,12 +1607,16 @@
    * built against a detached node measures a zero-sized container and renders a
    * single tile in the corner.
    */
-  function miniMap(pins) {
+  function miniMap(pins, slot = 'queue', onReady = null) {
     const el = h('div', { class: 'mini-map' });
     if (!pins.length || typeof L === 'undefined') return el;
 
     requestAnimationFrame(() => {
       if (!el.isConnected) return;
+      // One live map per pane. The queue and the locations tab each hold their
+      // own, so opening a record from the sibling panel cannot tear down the
+      // review's map, and vice versa.
+      releaseMiniMap(slot);
       const map = L.map(el, {
         crs: L.CRS.Simple,
         minZoom: 0,
@@ -1620,32 +1630,62 @@
         minZoom: 0, maxNativeZoom: 6, maxZoom: 6, tileSize: 256, noWrap: true, bounds,
       }).addTo(map);
 
-      const latlngs = pins.map((pin) => {
+      const markers = pins.map((pin) => {
         const [x, y] = pin.coords;
-        const at = NCZ.cetToLeaflet(x, y);
-        L.circleMarker(at, {
+        return L.circleMarker(NCZ.cetToLeaflet(x, y), {
           radius: pin.kind === 'proposed' ? 7 : 5,
           color: pin.kind === 'proposed' ? '#00f0ff' : '#ffb300',
           weight: 2,
           fillOpacity: pin.kind === 'proposed' ? 0.6 : 0.2,
         }).addTo(map).bindTooltip(`${pin.label}: ${x}, ${y}`);
-        return at;
       });
+      const latlngs = markers.map((m) => m.getLatLng());
 
       if (latlngs.length > 1) map.fitBounds(L.latLngBounds(latlngs).pad(0.6));
       else map.setView(latlngs[0], 4);
       // The pane is display:none until its tab is shown, so a map built while
       // hidden has measured nothing. Cheap, and wrong-sized otherwise.
-      state.reviewMap = map;
+      state.miniMaps[slot] = map;
       map.invalidateSize();
+      onReady?.(map, markers);
     });
     return el;
   }
 
-  /** Drop the current mini-map before its container goes away. */
-  function releaseReviewMap() {
-    state.reviewMap?.remove?.();
-    state.reviewMap = null;
+  /** Drop a pane's mini-map before its container goes away. */
+  function releaseMiniMap(slot) {
+    state.miniMaps[slot]?.remove?.();
+    state.miniMaps[slot] = null;
+  }
+
+  function releaseReviewMap() { releaseMiniMap('queue'); }
+
+  /**
+   * The mini-map for a stored location, and the editor's copy of it.
+   *
+   * With `form`, the pin follows the X and Y inputs as they are typed, so a
+   * pasted coordinate can be checked before it is saved. A value that does not
+   * parse leaves the pin where it was.
+   */
+  function locationMap(loc, form = null) {
+    const [x, y] = loc.coordinates ?? [];
+    if (!Number.isFinite(Number(x)) || !Number.isFinite(Number(y)) || x === '' || y === '') {
+      releaseMiniMap('locations');
+      return h('div', { class: 'mini-map' });
+    }
+    return miniMap([{ coords: [Number(x), Number(y)], kind: 'proposed', label: loc.name || 'pin' }],
+      'locations', form && ((map, [marker]) => {
+        const follow = () => {
+          const nx = parseFloat(form.elements.coord_x.value);
+          const ny = parseFloat(form.elements.coord_y.value);
+          if (!Number.isFinite(nx) || !Number.isFinite(ny)) return;
+          const at = NCZ.cetToLeaflet(nx, ny);
+          marker.setLatLng(at).setTooltipContent(`pin: ${nx}, ${ny}`);
+          map.panTo(at);
+        };
+        form.elements.coord_x.addEventListener('input', follow);
+        form.elements.coord_y.addEventListener('input', follow);
+      }));
   }
 
   function renderSubmissionReview(sub) {
@@ -3422,7 +3462,7 @@
     if (name === 'alerts') loadAlerts();
     // A Leaflet map built while its pane was display:none measured a zero-sized
     // container, so it has to be told the size it actually has now.
-    if (name === 'queue') state.reviewMap?.invalidateSize?.();
+    state.miniMaps[name]?.invalidateSize?.();
     // Recomputed on entry rather than cached: the counts are derived from
     // state that any edit in another tab may have moved.
     if (name === 'overview') renderOverview();
