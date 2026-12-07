@@ -44,8 +44,9 @@ KV rewrite on every cron tick.
 
 ## Contract rules (why the JSON looks the way it does)
 
-The shapes are frozen to stay parseable by the in-game **RedData** JSON
-parser:
+The shapes stay simple so any in-game JSON reader maps them cleanly. They were set for
+RedData, which NCZoningCore used until 1.3.0; it now reads each key by hand through
+RedFunctions.Json, so these are conventions worth keeping rather than parser limits:
 
 - **No arrays-of-arrays.** `coordinates` is a flat `[X, Y, Z]`; district
   boundaries are flattened to `[x1, y1, x2, y2, …]`. This maps cleanly to
@@ -249,54 +250,26 @@ retry shortly.
 
 ## Using it from a mod
 
-The API is designed for the **RedHttpClient + RedData** stack (see the
-NCZoningCore framework). Minimal redscript:
+**Build on NCZoningCore rather than fetching this API yourself.** It is the
+in-game framework for this registry: it fetches `/v1/locations` once per session
+with `If-None-Match`, keeps an offline-first cache, and exposes the records
+through a public redscript API (`NCZoning.Api`) that CET Lua can also use. Its
+[consumer guide](https://github.com/spuddeh/nc-zoning-core/blob/main/docs/consumer-guide.md)
+covers readiness, the no-network case and every query.
 
-```swift
-import RedHttpClient.*
-import RedData.Json.*
+NCZoningCore 1.3.0 runs on **RedFunctions** (Http, Json, Storage), Codeware and
+RedLogger. It reads each JSON key by name, so:
 
-// DTO - field names match the JSON exactly (case-sensitive).
-public class NCZLocation {
-  let id: String;
-  let name: String;
-  let coordinates: array<Float>;   // [X, Y, Z] raw CET
-  let category: String;
-  let district: String;
-  let subdistrict: String;
-  let updated_at: String;          // 20-char UTC; parse it, then compare against
-                                   // the envelope's recently_updated_days
-}
+- **New fields are ignored until Core reads them.** Additive API changes never
+  break it, and a field it doesn't read yet (such as `mod_name`) is invisible
+  in-game until Core adds it.
+- **A missing or wrong-typed value reads as `""` or `0.0`**, never as an error.
+  Removing a field is therefore a silent change for consumers, not a loud one.
 
-public class NCZExample extends ScriptableSystem {
-  private func Fetch() {
-    let cb = HttpCallback.Create(this, n"OnLocations");
-    AsyncHttpClient.Get(cb, "https://api.nczoning.net/v1/locations");
-  }
-
-  private cb func OnLocations(response: ref<HttpResponse>) {
-    // Runs on a worker thread - parse/store here, apply game changes on the
-    // next tick via DelaySystem.
-    let root = response.GetJson();          // the envelope
-    let data = (root as JsonObject).GetKey("data") as JsonArray;
-    let i = 0u;
-    while i < data.GetSize() {
-      let loc = FromJson(data.GetItem(i) as JsonObject, n"NCZLocation") as NCZLocation;
-      FTLog(s"\(loc.name) @ \(loc.district)");
-      i += 1u;
-    }
-  }
-}
-```
-
-From **CET (Lua)**, use `NewProxy` for the callback and CET's own
-`json.decode` on `response:GetText()` if you're not using RedData.
-
-**Threading note:** RedHttpClient delivers callbacks on a worker thread, not
-the game thread. Parse and store there; bounce any game/UI mutation to the
-next tick (DelaySystem / a Codeware event). Send `If-None-Match` to avoid
-re-downloading unchanged data.
-
+Fetching directly is still possible (any HTTP + JSON stack works), but you take
+on the caching, the 304 handling and RedFunctions' web-request opt-in
+(`allowHttpConnections` / `allowedHost` in `RedFunctions.ini`, off by default)
+yourself. From CET Lua, CET's `json.decode` reads the envelope as-is.
 ## Notes
 
 - The API never talks to Nexus on your behalf at request time: a cron
