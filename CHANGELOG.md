@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **Admin:** the review queue's mini-map no longer collapses to nothing when the review pane overflows, for example when the sibling-locations list is shown.
+
+### Added
+
+- **Admin:** locations show a mini-map too, both when viewing and when editing. In the editor the pin follows the X and Y fields as you type.
+
 ## [2.13.0] - 2026-10-07
 
 ### Changed
