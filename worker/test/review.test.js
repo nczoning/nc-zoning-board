@@ -944,3 +944,64 @@ test('the wrong method on a review route is a 405, never a fall-through', async 
     assert.equal(res.status, 405, `${method} ${path}`);
   }
 });
+
+
+// ------------------------------------------------------------ create_many ---
+
+const BATCH = {
+  locations: [
+    { ...VALID, name: 'Ranch House 01', coordinates: [100, 200, 30] },
+    { ...VALID, name: 'Ranch House 02', coordinates: [300, 400, 30], tags: [] },
+    { ...VALID, name: 'Scav Shack', coordinates: [500, 600, 30] },
+  ],
+};
+const batchSubmission = (over = {}) => submission({ kind: 'create_many', payload: JSON.stringify(BATCH), ...over });
+
+test('approving a batch writes every location, with its tags, and resolves once', async () => {
+  const env = envFor({ submissions: [batchSubmission()] });
+  const res = await hit(env, 'POST', `/admin/submissions/${firstId(env)}/approve`);
+  assert.equal(res.status, 200);
+
+  const body = await res.json();
+  assert.equal(body.submission.status, 'approved');
+  assert.deepEqual(body.locations.map((l) => l.name), ['Ranch House 01', 'Ranch House 02', 'Scav Shack']);
+
+  const created = locRows(env).filter((r) => r.nexus_id === '54321');
+  assert.equal(created.length, 3);
+  for (const row of created) {
+    const tags = env.DB.rows('SELECT tag_slug FROM location_tags WHERE location_id = ?', row.id).map((r) => r.tag_slug);
+    assert.deepEqual(tags, row.name === 'Ranch House 02' ? [] : ['apartment'], `${row.name}'s join`);
+  }
+
+  // One location.create per row, and the approval names all of them.
+  assert.equal(actions(env).filter((a) => a === 'location.create').length, 3);
+  const approval = auditRows(env).find((r) => r.action === 'submission.approve');
+  assert.deepEqual(JSON.parse(approval.after).location_ids.sort(), created.map((r) => r.id).sort());
+});
+
+test('one invalid pin refuses the whole batch and leaves it pending', async () => {
+  // A tag deleted while the submission sat in the queue: revalidation catches it
+  // on approval, and nothing at all may be written.
+  const bad = { locations: [BATCH.locations[0], { ...BATCH.locations[1], tags: ['retired-tag'] }] };
+  const env = envFor({ submissions: [batchSubmission({ payload: JSON.stringify(bad) })] });
+  const res = await hit(env, 'POST', `/admin/submissions/${firstId(env)}/approve`);
+  assert.equal(res.status, 422);
+  assert.match((await res.json()).errors.join('\n'), /location 2 \("Ranch House 02"\): unknown tag/);
+  assert.equal(locRows(env).length, 1, 'only the seeded location: the first pin was not published alone');
+  assert.equal(subRows(env)[0].status, 'pending');
+});
+
+test('a batch cannot be approved by restoring a hidden record', async () => {
+  const env = envFor({ submissions: [batchSubmission()] });
+  const res = await hit(env, 'POST', `/admin/submissions/${firstId(env)}/approve`, { restore_location_id: 'loc-1' });
+  assert.equal(res.status, 400);
+  assert.equal(subRows(env)[0].status, 'pending');
+});
+
+test('rejecting a batch writes nothing', async () => {
+  const env = envFor({ submissions: [batchSubmission()] });
+  const res = await hit(env, 'POST', `/admin/submissions/${firstId(env)}/reject`, { reason: 'wrong mod' });
+  assert.equal(res.status, 200);
+  assert.equal(locRows(env).length, 1);
+  assert.equal(subRows(env)[0].status, 'rejected');
+});
