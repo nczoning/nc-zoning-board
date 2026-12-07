@@ -108,6 +108,83 @@ export async function ensureModForLocation(env, location, nowIso = new Date().to
 }
 
 /**
+ * Every mod, with what the Mods tab needs to sort and filter on: how many
+ * locations it has, how many of those hold their own value on at least one
+ * shared field, and the Nexus title to fall back on.
+ *
+ * Computed here from whole-table reads rather than per mod: a few hundred mods
+ * and locations, and five queries beat one per row.
+ */
+export async function listMods(env) {
+  const all = async (sql) => (await env.DB.prepare(sql).all()).results ?? [];
+  const [mods, modTags, locs, locTags, titles] = await Promise.all([
+    all('SELECT * FROM mods'),
+    all('SELECT nexus_id, tag_slug FROM mod_tags ORDER BY tag_slug'),
+    all('SELECT id, nexus_id, status, category, authors, credits, description FROM locations'),
+    all('SELECT location_id, tag_slug FROM location_tags ORDER BY tag_slug'),
+    all('SELECT nexus_id, name FROM nexus_cache'),
+  ]);
+  const group = (rows, key) => {
+    const map = new Map();
+    for (const r of rows) {
+      if (!map.has(r[key])) map.set(r[key], []);
+      map.get(r[key]).push(r.tag_slug);
+    }
+    return map;
+  };
+  const modTagMap = group(modTags, 'nexus_id');
+  const locTagMap = group(locTags, 'location_id');
+  const titleMap = new Map(titles.map((t) => [String(t.nexus_id), t.name]));
+  const locsByMod = new Map();
+  for (const l of locs) {
+    const k = String(l.nexus_id);
+    if (!locsByMod.has(k)) locsByMod.set(k, []);
+    locsByMod.get(k).push(l);
+  }
+
+  return mods.map((m) => {
+    const mine = locsByMod.get(m.nexus_id) ?? [];
+    const tags = (modTagMap.get(m.nexus_id) ?? []).join(',');
+    const ownValues = mine.filter((l) => l.category !== m.category
+      || l.authors !== m.authors
+      || (l.credits || null) !== (m.credits || null)
+      || (l.description ?? '') !== (m.description ?? '')
+      || (locTagMap.get(l.id) ?? []).join(',') !== tags).length;
+    return {
+      nexus_id: m.nexus_id,
+      display_name: m.display_name ?? null,
+      nexus_title: titleMap.get(m.nexus_id) ?? null,
+      category: m.category,
+      locations: mine.length,
+      published: mine.filter((l) => l.status === 'published').length,
+      own_values: ownValues,
+      has_notes: Boolean(m.admin_notes),
+      modified_at: m.modified_at,
+    };
+  });
+}
+
+/**
+ * Delete a mod that no location points at any more, returning what it was, or
+ * null when it still has locations (or is not a mod).
+ *
+ * Left alone, an empty mod keeps its tag links, and a tag a mod still links to
+ * cannot be deleted: the refusal would name a mod nothing in the dashboard
+ * leads to. So the routes that can empty a mod call this straight after.
+ */
+export async function removeModIfEmpty(env, nexusId) {
+  if (!isModId(nexusId)) return null;
+  const left = await env.DB.prepare('SELECT COUNT(*) AS n FROM locations WHERE nexus_id = ?')
+    .bind(String(nexusId)).first();
+  if ((left?.n ?? 0) > 0) return null;
+  const before = await readMod(env, nexusId);
+  if (!before) return null;
+  // mod_tags goes with it: ON DELETE CASCADE (migration 0013).
+  await env.DB.prepare('DELETE FROM mods WHERE nexus_id = ?').bind(String(nexusId)).run();
+  return before;
+}
+
+/**
  * Validate a mod patch. The shared fields go through the location validator,
  * so a mod can never hold a value its locations would be refused for.
  */

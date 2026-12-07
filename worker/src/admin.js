@@ -25,7 +25,9 @@ import {
   readNexusModMap, archivesView,
 } from './registry.js';
 import { handleReview } from './review.js';
-import { isModId, readMod, ensureModForLocation, validateModInput, patchMod } from './mods.js';
+import {
+  isModId, readMod, listMods, ensureModForLocation, validateModInput, patchMod, removeModIfEmpty,
+} from './mods.js';
 // The single definition of "what archives is this record served". Shared with
 // the materializer on purpose: a second copy here is how the dashboard came to
 // disagree with /v1 about a split page.
@@ -243,6 +245,11 @@ export async function handleAdmin(request, env, ctx) {
   if (reviewResponse) return reviewResponse;
 
   // ---- mods (migration 0013) ---------------------------------------------
+  if (url.pathname === '/admin/mods') {
+    if (method !== 'GET') return json(request, { error: 'method_not_allowed' }, 405);
+    return json(request, { mods: await listMods(env) });
+  }
+
   const modMatch = url.pathname.match(/^\/admin\/mods\/([^/]+)$/);
   if (modMatch) {
     const nexusId = decodeURIComponent(modMatch[1]);
@@ -293,6 +300,18 @@ export async function handleAdmin(request, env, ctx) {
       });
       materializeAfterWrite(env, ctx);
       return json(request, { mod: patched.mod, locations_updated: patched.changed, locations: await locationsOf() });
+    }
+
+    // Only an empty mod. One with locations is deleted by deleting them, which
+    // keeps "remove a mod from the map" a decision made per location.
+    if (method === 'DELETE') {
+      if (!(await readMod(env, nexusId))) return json(request, { error: 'not_found' }, 404);
+      const removed = await removeModIfEmpty(env, nexusId);
+      if (!removed) {
+        return json(request, { error: 'mod_in_use', detail: 'this mod still has locations; delete or move them first' }, 409);
+      }
+      await writeAudit(env, { actor, action: 'mod.delete', target: nexusId, before: removed });
+      return json(request, { deleted: nexusId });
     }
 
     return json(request, { error: 'method_not_allowed' }, 405);
@@ -436,6 +455,11 @@ export async function handleAdmin(request, env, ctx) {
 
     const after = await loadAdminRecord(env, await getRow(env, id));
     await writeAudit(env, { actor, action: 'location.update', target: id, before, after });
+    // Moved to another mod: the one it left may now have no locations.
+    if (String(beforeRow.nexus_id) !== String(after.nexus_id)) {
+      const emptied = await removeModIfEmpty(env, beforeRow.nexus_id);
+      if (emptied) await writeAudit(env, { actor, action: 'mod.delete', target: String(beforeRow.nexus_id), before: emptied });
+    }
     materializeAfterWrite(env, ctx);
     return json(request, { location: after });
   }
@@ -455,6 +479,10 @@ export async function handleAdmin(request, env, ctx) {
     // audit log. `status: 'hidden'` remains the right move for a mod pulled
     // from the map; this is for records that should never have existed.
     await writeAudit(env, { actor, action: 'location.delete', target: id, before });
+    // Its mod's last location: the mod goes too, in its own audit row so the
+    // log can bring it back exactly as it was.
+    const emptied = await removeModIfEmpty(env, beforeRow.nexus_id);
+    if (emptied) await writeAudit(env, { actor, action: 'mod.delete', target: String(beforeRow.nexus_id), before: emptied });
     materializeAfterWrite(env, ctx);
     return json(request, { deleted: id });
   }

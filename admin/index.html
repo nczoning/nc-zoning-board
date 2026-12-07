@@ -57,6 +57,7 @@
     <nav class="tabs" role="tablist" id="tablist">
       <button type="button" role="tab" data-tab="overview" aria-selected="true">Overview</button>
       <button type="button" role="tab" data-tab="locations" aria-selected="false">Locations</button>
+      <button type="button" role="tab" data-tab="mods" aria-selected="false">Mods</button>
       <!-- The count is filled in from the rows already fetched, not from a
            server aggregate. See the note on the Overview panel. -->
       <button type="button" role="tab" data-tab="queue" aria-selected="false">Queue<span class="tab-count" id="queue-count"></span></button>
@@ -209,6 +210,45 @@
 
     <div class="panel" id="loc-editor">
       <p class="muted">Select a location to edit it, or create a new one.</p>
+    </div>
+  </section>
+
+  <!-- ----------------------------------------------------------- mods -- -->
+  <!--
+    The fields a mod's locations share, stored once (migration 0013). The list
+    is where a mod with no locations left, or with locations that have drifted
+    apart, shows up: neither is visible from any one location.
+  -->
+  <section id="tab-mods" class="split" hidden>
+    <div class="panel">
+      <div class="toolbar">
+        <input type="search" id="mod-search" placeholder="Search title or nexus id…" aria-label="Search mods">
+        <select id="mod-filter" aria-label="Filter mods">
+          <option value="">All mods</option>
+          <option value="several">Several locations</option>
+          <option value="own">Locations with their own values</option>
+          <option value="empty">No locations</option>
+          <option value="named">Display name or notes set</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table id="mod-table">
+          <thead>
+            <tr>
+              <th scope="col">Mod</th>
+              <th scope="col">Locations</th>
+              <th scope="col">Own values</th>
+              <th scope="col">Nexus</th>
+            </tr>
+          </thead>
+          <tbody id="mod-rows"></tbody>
+        </table>
+      </div>
+      <p class="muted" id="mod-count"></p>
+    </div>
+
+    <div class="panel" id="mod-editor">
+      <p class="muted">Select a mod to edit it.</p>
     </div>
   </section>
 

@@ -168,3 +168,47 @@ test('a tag only a mod still holds cannot be deleted', async () => {
   assert.equal(res.status, 409);
   assert.deepEqual((await res.json()).mods, ['500']);
 });
+
+
+// ------------------------------------------------------------- the list ---
+
+test('the mod list counts each mod\'s locations and how many hold their own values', async () => {
+  const env = envFor();
+  const res = await hit(env, 'GET', '/admin/mods');
+  assert.equal(res.status, 200);
+  const mod = (await res.json()).mods.find((m) => m.nexus_id === '500');
+  assert.equal(mod.locations, 3);
+  assert.equal(mod.published, 3);
+  assert.equal(mod.own_values, 1, 'a3 holds its own description and tags');
+});
+
+// ------------------------------------------------------------ deleting ---
+
+test('deleting a mod\'s last location deletes the mod, and audits both', async () => {
+  const env = envFor({ ...SEED, locations: [loc('a1', { nexus_id: '800' })], locationTags: [['a1', 'house']] });
+  assert.equal((await hit(env, 'DELETE', '/admin/locations/a1')).status, 200);
+  assert.equal(env.DB.one("SELECT COUNT(*) AS n FROM mods WHERE nexus_id = '800'").n, 0);
+  assert.deepEqual(modTags(env, '800'), [], 'its tag links go with it');
+  assert.deepEqual(env.DB.rows('SELECT action FROM audit_log ORDER BY id').map((r) => r.action), ['location.delete', 'mod.delete']);
+});
+
+test('deleting one of several locations leaves the mod', async () => {
+  const env = envFor();
+  assert.equal((await hit(env, 'DELETE', '/admin/locations/a1')).status, 200);
+  assert.equal(env.DB.one("SELECT COUNT(*) AS n FROM mods WHERE nexus_id = '500'").n, 1);
+});
+
+test('moving a mod\'s only location to another mod removes the emptied one', async () => {
+  const env = envFor({ ...SEED, locations: [...SEED.locations, loc('a4', { nexus_id: '900' })] });
+  assert.equal((await hit(env, 'PATCH', '/admin/locations/a4', { nexus_id: '500' })).status, 200);
+  assert.equal(env.DB.one("SELECT COUNT(*) AS n FROM mods WHERE nexus_id = '900'").n, 0);
+});
+
+test('a mod with locations cannot be deleted directly; an empty one can', async () => {
+  const env = envFor({ ...SEED, mods: [{
+    nexus_id: '950', category: 'other', authors: '["X"]', description: '', added_at: 'seed', modified_at: 'seed',
+  }] });
+  assert.equal((await hit(env, 'DELETE', '/admin/mods/500')).status, 409);
+  assert.equal((await hit(env, 'DELETE', '/admin/mods/950')).status, 200);
+  assert.equal(env.DB.one("SELECT COUNT(*) AS n FROM mods WHERE nexus_id = '950'").n, 0);
+});
