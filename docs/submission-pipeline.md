@@ -58,8 +58,16 @@ Coordinates are checked as you type, against the limits the server enforces.
 - **A salted one-way hash of the submitter's address**, never the address itself,
   cleared automatically after 90 days. See [privacy.md](privacy.md).
 
-Three kinds: `create`, `edit` and `remove`. Nothing at this stage touches
-`locations`.
+Four kinds: `create`, `create_many`, `edit` and `remove`. Nothing at this stage
+touches `locations`.
+
+`create_many` is several locations from one mod, sent once. The request carries
+the shared fields at the top of `payload` and a `locations` array (2 to 100) in
+which each entry may set only `name`, `coordinates`, `yaw` and `description`.
+The Worker expands each entry into a whole create payload, validates it exactly
+as a single `create`, and stores the expanded list. It counts once against the
+rate limit. Approval revalidates every pin and inserts all of them, with their
+tag links, in one D1 batch: the batch lands whole or not at all.
 
 ---
 

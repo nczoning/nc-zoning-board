@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Admin:** locations show a mini-map too, both when viewing and when editing. In the editor the pin follows the X and Y fields as you type.
 - **Sidebar:** a mod that supplies several locations is now one row that expands in place, labelled with the mod's Nexus title. Searching for the title finds all of its locations.
 - **API `0.6.1`:** every location record carries `mod_name`, the Nexus mod's title (`null` for WIP/Dummy).
+- **Submit form:** a mod with several locations can send them all in one submission ("Add another location"), and a reviewer approves or rejects them together. Pasting the CET output line into an X box fills X, Y, Z and yaw.
 
 ## [2.13.0] - 2026-10-07
 

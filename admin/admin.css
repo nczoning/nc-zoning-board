@@ -925,6 +925,12 @@ button.breakdown-row:hover .k { color: var(--secondary); }
  * one mod is a normal approval, and styling it as an alarm would train the
  * reviewer to dismiss it. `.has-hidden` is the case that IS worth stopping
  * for, and only that case gets the warning colour. */
+/* A batch submission's locations, one row each. Descriptions wrap rather than
+   widening the table past the review pane. */
+.batch-pins { margin: var(--space-sm) 0 var(--space-lg); }
+.batch-pins td { vertical-align: top; }
+.batch-pins td:not(.mono) { white-space: normal; }
+
 .sibling-panel {
     margin: var(--space-md) 0 var(--space-lg);
     padding: var(--space-sm) var(--space-md);

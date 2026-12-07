@@ -223,7 +223,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const MANUAL_MOD_VALUE = "__manual__";
   const ERROR_FIELDS = [
-    "nexus_id", "name", "description", "coordinates", "yaw", "category",
+    "nexus_id", "name", "description", "coordinates", "yaw", "extra", "category",
     "tags", "authors", "reason", "note", "contact", "turnstile",
   ];
   // The control to focus when a field is refused, in the order the form reads.
@@ -452,6 +452,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function clearErrors() {
     ERROR_FIELDS.forEach((field) => setFieldError(field, null));
+    extraCards().forEach((card) => setCardError(card, null));
     markCoordinateAxes([]);
     setFormError(null);
   }
@@ -630,6 +631,122 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById(id)?.addEventListener("input", validateCoordinatesLive);
   });
 
+  // Pasting the CET command's whole output line into an X box fills X, Y, Z
+  // and yaw at once. Anything else pastes normally.
+  function acceptCetPaste(xInput, fill) {
+    xInput?.addEventListener("paste", (event) => {
+      const parsed = NCZ.parseCetPosition(event.clipboardData?.getData("text"));
+      if (!parsed) return;
+      event.preventDefault();
+      fill(parsed);
+    });
+  }
+
+  acceptCetPaste(document.getElementById("submit-coord-x"), ({ x, y, z, yaw }) => {
+    document.getElementById("submit-coord-x").value = x;
+    document.getElementById("submit-coord-y").value = y;
+    document.getElementById("submit-coord-z").value = z;
+    if (yaw) document.getElementById("submit-yaw").value = yaw;
+    validateCoordinatesLive();
+  });
+
+  // ── More locations from the same mod ───────────────────────────────────────
+  //
+  // Each card holds what differs per location: name, coordinates, yaw and an
+  // optional description. Everything else on the form is shared, and the main
+  // fields above are location 1. Any card at all turns the submission into a
+  // `create_many`, which a reviewer approves or rejects as one.
+
+  const extraList = document.getElementById("submit-extra-locations");
+  const addLocationBtn = document.getElementById("submit-add-location-btn");
+
+  function extraCards() {
+    return extraList ? [...extraList.querySelectorAll(".submit-extra-location")] : [];
+  }
+
+  function renumberExtraCards() {
+    extraCards().forEach((card, i) => {
+      card.querySelector(".submit-extra-index").textContent = `LOCATION ${i + 2}`;
+    });
+    if (addLocationBtn) addLocationBtn.disabled = extraCards().length + 1 >= NCZ.SUBMISSION_BATCH_MAX;
+  }
+
+  function addExtraLocation() {
+    if (!extraList || extraCards().length + 1 >= NCZ.SUBMISSION_BATCH_MAX) return;
+    const card = document.createElement("li");
+    card.className = "submit-extra-location";
+    const coord = (axis, label) => `
+      <div class="coord-input-group">
+        <span class="coord-label">${label}</span>
+        <input type="number" step="any" data-pin="${axis}" aria-label="${label}">
+      </div>`;
+    card.innerHTML = `
+      <div class="submit-extra-head">
+        <span class="submit-extra-index"></span>
+        <button type="button" class="submit-extra-remove" aria-label="Remove this location">[ REMOVE ]</button>
+      </div>
+      <input type="text" class="submit-input" data-pin="name" placeholder="Location name" aria-label="Location name">
+      <div class="submit-coord-inputs">${coord("x", "X")}${coord("y", "Y")}${coord("z", "Z")}${coord("yaw", "Yaw")}</div>
+      <textarea class="submit-textarea" rows="2" maxlength="500" data-pin="description" placeholder="Description (leave blank to use the one above)" aria-label="Description"></textarea>
+      <p class="submit-field-error" data-pin-error hidden></p>`;
+    card.querySelector(".submit-extra-remove").addEventListener("click", () => {
+      card.remove();
+      renumberExtraCards();
+    });
+    acceptCetPaste(card.querySelector('[data-pin="x"]'), (parsed) => {
+      ["x", "y", "z", "yaw"].forEach((k) => {
+        if (parsed[k]) card.querySelector(`[data-pin="${k}"]`).value = parsed[k];
+      });
+    });
+    extraList.appendChild(card);
+    renumberExtraCards();
+    card.querySelector('[data-pin="name"]').focus();
+  }
+
+  addLocationBtn?.addEventListener("click", addExtraLocation);
+
+  function setCardError(card, message) {
+    const el = card.querySelector("[data-pin-error]");
+    el.textContent = message ?? "";
+    el.hidden = !message;
+  }
+
+  // Each card checked with the same rules as location 1, on the form's shared
+  // fields plus the card's own. Only the card's own fields are reported on the
+  // card: a shared mistake is already reported once, on the shared field.
+  //
+  // @returns {{locations: object[], failed: Element[]}}
+  function collectExtraLocations(raw) {
+    const locations = [];
+    const failed = [];
+    extraCards().forEach((card) => {
+      const read = (k) => card.querySelector(`[data-pin="${k}"]`).value;
+      const ownDescription = read("description").trim();
+      const collected = NCZ.collectLocationForm({
+        ...raw,
+        name: read("name"),
+        x: read("x"),
+        y: read("y"),
+        z: read("z"),
+        yaw: read("yaw"),
+        description: ownDescription || raw.description,
+      }, { knownTags: knownTagSlugs() });
+      const own = ["name", "coordinates", "yaw", ...(ownDescription ? ["description"] : [])];
+      const messages = own.map((k) => collected.errors[k]).filter(Boolean);
+      setCardError(card, messages.join(" "));
+      if (messages.length) failed.push(card);
+
+      const { name, coordinates, yaw } = collected.values;
+      locations.push({
+        name,
+        coordinates,
+        ...(yaw === null ? {} : { yaw }),
+        ...(ownDescription ? { description: ownDescription } : {}),
+      });
+    });
+    return { locations, failed };
+  }
+
   if (aboutOpenSubmitLink) {
     aboutOpenSubmitLink.addEventListener("click", (event) => {
       event.preventDefault();
@@ -689,7 +806,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  function showSubmitted(id) {
+  function showSubmitted(id, count = 1) {
     const config = MODES[formMode];
     const idEl = document.getElementById("submit-done-id");
     if (idEl) idEl.textContent = id === null || id === undefined ? "" : `#${id}`;
@@ -697,7 +814,11 @@ document.addEventListener("DOMContentLoaded", () => {
     const title = donePanel?.querySelector(".submit-done-title");
     if (title) title.textContent = config.done;
     const detail = document.getElementById("submit-done-detail");
-    if (detail) detail.textContent = config.doneBody;
+    if (detail) {
+      detail.textContent = count > 1
+        ? `holds ${count} locations and is in the review queue as one item. A reviewer checks every pin, and they are approved or turned down together.`
+        : config.doneBody;
+    }
     const againBtn = document.getElementById("submit-another-btn");
     if (againBtn) againBtn.textContent = formMode === "create" ? "[ SUBMIT ANOTHER ]" : "[ CLOSE ]";
     submitForm?.classList.add("is-submitted");
@@ -760,6 +881,33 @@ document.addEventListener("DOMContentLoaded", () => {
       };
     }
 
+    if (extraCards().length) {
+      const extra = collectExtraLocations(raw);
+      if (extra.failed.length) {
+        errors.extra = extra.failed.length === 1
+          ? "One location below needs fixing."
+          : `${extra.failed.length} locations below need fixing.`;
+      }
+      const { name, coordinates, yaw, ...shared } = collected.values;
+      return {
+        errors,
+        failedCards: extra.failed,
+        count: extra.locations.length + 1,
+        body: {
+          kind: "create_many",
+          payload: {
+            ...shared,
+            locations: [
+              { name, coordinates, ...(yaw === null ? {} : { yaw }) },
+              ...extra.locations,
+            ],
+          },
+          turnstile_token: token,
+          ...meta.values,
+        },
+      };
+    }
+
     return {
       errors,
       body: {
@@ -775,10 +923,15 @@ document.addEventListener("DOMContentLoaded", () => {
     sendBtn.addEventListener("click", async () => {
       clearErrors();
       const raw = readForm();
-      const { body, errors, empty } = buildSubmission(raw, turnstileToken());
+      const { body, errors, empty, failedCards = [], count = 1 } = buildSubmission(raw, turnstileToken());
 
       if (Object.keys(errors).length) {
         showErrors(errors);
+        // A field above takes focus first, since a shared mistake affects every
+        // card; with none, the first card that needs fixing does.
+        if (failedCards.length && !ERROR_FIELDS.some((f) => f !== "extra" && errors[f])) {
+          failedCards[0].querySelector("input")?.focus();
+        }
         return;
       }
       if (empty) {
@@ -795,7 +948,7 @@ document.addEventListener("DOMContentLoaded", () => {
       sendBtn.textContent = MODES[formMode].send;
 
       if (result.ok) {
-        showSubmitted(result.data?.id);
+        showSubmitted(result.data?.id, count);
         return;
       }
       reportRefusal(result);
@@ -828,6 +981,8 @@ document.addEventListener("DOMContentLoaded", () => {
     onModSelectionChange();
 
     if (reasonInput) reasonInput.value = "";
+    if (extraList) extraList.innerHTML = "";
+    renumberExtraCards();
 
     clearErrors();
     resetTurnstile();
