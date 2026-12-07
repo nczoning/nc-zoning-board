@@ -2713,6 +2713,10 @@ async function initMap() {
     // covers zoom-driven cluster regrouping (spiderfy is no longer used).
     markerClusterGroup.on("animationend", recomputeSatClusterPanel);
 
+    // Each location's sidebar row, in list order. Placed after the loop, once
+    // it is known which rows share a mod and belong inside a group.
+    const sidebarEntries = [];
+
     sortedMods.forEach((mod) => {
         const [lat, lng] = NCZ.cetToLeaflet(mod.coordinates[0], mod.coordinates[1]);
         const { catStyle, popupHtml, thumbSrc, fullSrc } = NCZ.prepareModRenderData(mod, nexusThumbs, tagsDict);
@@ -2757,6 +2761,7 @@ async function initMap() {
         // Add to Sidebar
         const li = document.createElement("li");
         li.className = "mod-item";
+        li.dataset.id = mod.id;
         li.dataset.category = mod.category;
         li.dataset.tags = [...(mod.tags || []), ...(NCZ.isRecentlyUpdated(mod) ? ["updated"] : [])].join(",");
         li.dataset.authors = mod.authors.join(",");
@@ -2818,8 +2823,116 @@ async function initMap() {
           NCZ.ThreeMarkers?.setPulse?.(mod.id, false);
         });
 
-        modListEl.appendChild(li);
+        sidebarEntries.push({ mod, li });
       });
+
+    buildSidebarList(sidebarEntries);
+
+    /**
+     * Fill the sidebar. A Nexus mod that supplies more than one location gets
+     * one row that expands in place to list them; every other location is a
+     * plain row. A group sits where its most recently updated location would
+     * have been, so the list keeps its order.
+     */
+    function buildSidebarList(entries) {
+      const byMod = new Map();
+      for (const entry of entries) {
+        const key = NCZ.modGroupKey(entry.mod);
+        if (!key) continue;
+        if (!byMod.has(key)) byMod.set(key, []);
+        byMod.get(key).push(entry);
+      }
+      const placed = new Set();
+      for (const entry of entries) {
+        const key = NCZ.modGroupKey(entry.mod);
+        const members = key ? byMod.get(key) : null;
+        if (!members || members.length < 2) {
+          modListEl.appendChild(entry.li);
+        } else if (!placed.has(key)) {
+          placed.add(key);
+          modListEl.appendChild(buildModGroup(key, members));
+        }
+      }
+    }
+
+    function buildModGroup(key, members) {
+      const first = members[0].mod;
+      // mod_name is the Nexus title. Absent only while an older API deploy is
+      // serving, when the first location's own name is the best label there is.
+      const title = first.mod_name || first.name;
+      const authors = [...new Set(members.flatMap((m) => m.mod.authors))];
+      const categories = [...new Set(members.map((m) => m.mod.category))];
+
+      const group = document.createElement("li");
+      group.className = "mod-group";
+      group.dataset.nexusId = key;
+      group.dataset.modName = title.toLowerCase();
+
+      const header = document.createElement("button");
+      header.type = "button";
+      header.className = "mod-group-header";
+      header.setAttribute("aria-expanded", "false");
+      // The .mod-item-* class names are for styling only; the filter reads
+      // rows by data-id, never by these.
+      header.innerHTML = `
+                <span class="mod-item-header">
+                    <span class="mod-group-toggle" aria-hidden="true"></span>
+                    <span class="mod-item-name">${NCZ.escapeHtml(title)}</span>
+                </span>
+                <span class="mod-item-author">by ${NCZ.escapeHtml(authors.join(", "))}</span>
+                <span class="mod-item-meta">
+                    <span class="mod-group-count"></span>
+                    ${categories.map((cat) => {
+                      const style = NCZ.CATEGORY_STYLES[cat] || NCZ.CATEGORY_STYLES.other;
+                      return `<span class="mod-item-category badge-${NCZ.escapeHtml(cat)}">${NCZ.escapeHtml(style.label)}</span>`;
+                    }).join("")}
+                </span>
+            `;
+
+      const children = document.createElement("ul");
+      children.className = "mod-group-children";
+      children.hidden = true;
+      members
+        .slice()
+        .sort((a, b) => a.mod.name.localeCompare(b.mod.name, undefined, { numeric: true }))
+        .forEach(({ mod, li }) => {
+          li.querySelector(".mod-item-name").textContent = NCZ.stripModPrefix(mod.name, title);
+          children.appendChild(li);
+        });
+
+      header.addEventListener("click", () => {
+        const expand = children.hidden;
+        group.dataset.userExpanded = String(expand);
+        setModGroupExpanded(group, expand);
+      });
+
+      group.append(header, children);
+      updateModGroup(group, "");
+      return group;
+    }
+
+    function setModGroupExpanded(group, expanded) {
+      group.querySelector(".mod-group-children").hidden = !expanded;
+      group.querySelector(".mod-group-header").setAttribute("aria-expanded", String(expanded));
+    }
+
+    /**
+     * Re-derive a group's row from its children after a filter: hide it when
+     * none are shown, say how many are when only some are, and open it when a
+     * search found something inside it that its own title does not match.
+     * Without that last rule, a search for one location's name would leave a
+     * closed row and nothing visibly found.
+     */
+    function updateModGroup(group, query) {
+      const items = [...group.querySelectorAll(".mod-item")];
+      const shown = items.filter((li) => li.style.display !== "none").length;
+      group.style.display = shown ? "" : "none";
+      group.querySelector(".mod-group-count").textContent = shown === items.length
+        ? `${items.length} locations`
+        : `${shown} of ${items.length} locations`;
+      const foundInside = Boolean(query) && shown > 0 && !group.dataset.modName.includes(query);
+      setModGroupExpanded(group, foundInside || group.dataset.userExpanded === "true");
+    }
 
     // (No initial fit-to-pins here.) The 2D map starts hidden under the 3D view;
     // its visible framing comes from view-sync on a SCHEMA→SAT switch, or from
@@ -3073,34 +3186,13 @@ async function initMap() {
       // some of its mods might no longer be in the visible cluster set.
       recomputeSatClusterPanel();
 
-      // Filter the sidebar list items
-      const listItems = modListEl.querySelectorAll(".mod-item");
-      listItems.forEach((li) => {
-        const modName = li
-          .querySelector(".mod-item-name")
-          .textContent.toLowerCase();
-        const modAuthor = li
-          .querySelector(".mod-item-author")
-          .textContent.toLowerCase();
-        const modCat = li.dataset.category;
-        const modTags = (li.dataset.tags || "").split(",");
-        const modAuthors = (li.dataset.authors || "").split(",").filter(Boolean);
-
-        const matchesSearch =
-          modName.includes(query) || modAuthor.includes(query);
-        const matchesCategory = activeCats.includes(modCat);
-        const matchesTags =
-          activeTags.length === 0 ||
-          activeTags.some((t) => modTags.includes(t));
-        const matchesAuthor =
-          activeAuthors.length === 0 ||
-          activeAuthors.some((a) => modAuthors.includes(a));
-
-        li.style.display =
-          matchesSearch && matchesCategory && matchesTags && matchesAuthor
-            ? "block"
-            : "none";
+      // The sidebar shows exactly the set the pins do, read from visibleIds
+      // rather than from each row's text: a grouped row's label is shortened,
+      // and mod_name is searched without appearing on the row.
+      modListEl.querySelectorAll(".mod-item").forEach((li) => {
+        li.style.display = visibleIds.has(li.dataset.id) ? "" : "none";
       });
+      modListEl.querySelectorAll(".mod-group").forEach((group) => updateModGroup(group, query));
 
       // Update visible mod count
       modCountEl.textContent = `(${visibleMarkers.length}/${mods.length})`;

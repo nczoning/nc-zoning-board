@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "NC Zoning Data API",
-    "version": "0.6.0",
+    "version": "0.6.1",
     "description": "Read-only API serving the NC Zoning Board mod registry (Cyberpunk 2077 location mods) to in-game mods and the website. Every response is wrapped in a versioned envelope. Coordinates are raw CET world values [X, Y, Z], usable in-game with no transform. The JSON stays DTO-mappable for the in-game RedData parser: no arrays-of-arrays, property names are case-sensitive. See https://github.com/nczoning/nc-zoning-board for the project.",
     "contact": { "name": "NC Zoning Board", "url": "https://nczoning.net" }
   },
@@ -190,6 +190,7 @@
         "allOf": [
           { "$ref": "#/components/schemas/Location" },
           { "type": "object", "properties": {
+            "mod_name": { "type": ["string", "null"], "description": "The Nexus mod's title, or null (WIP / Dummy). One mod can supply several locations, each with its own name; group them by nexus_id and label the group with this.", "example": "More Ownable Buildings" },
             "description": { "type": "string" },
             "credits": { "type": "string" },
             "thumbnail_url": { "type": ["string", "null"], "description": "Nexus thumbnail image URL, or null (unknown / WIP / Dummy)." },

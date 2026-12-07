@@ -114,6 +114,7 @@ function indexFromRows(rows) {
       } catch { /* a malformed cell reads as no listing, exactly as the Worker does */ }
     }
     index.set(String(r.nexus_id), {
+      name: r.name || null,
       thumbnailUrl: r.thumbnail_url ?? null,
       pictureUrl: r.picture_url ?? null,
       updatedAt: r.updated_at ?? null,
@@ -177,7 +178,7 @@ async function main() {
   const dismissedRows = query(db, 'SELECT nexus_id FROM dismissed_candidates');
   const nexusRows = query(
     db,
-    'SELECT nexus_id, updated_at, thumbnail_url, picture_url, archives FROM nexus_cache',
+    'SELECT nexus_id, name, updated_at, thumbnail_url, picture_url, archives FROM nexus_cache',
   );
 
   // A truncated result set is the failure mode that looks like success, so

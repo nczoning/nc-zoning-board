@@ -205,13 +205,16 @@ function parseArchivesByFile(value) {
  */
 export async function readNexusIndex(env) {
   const { results } = await env.DB.prepare(
-    `SELECT nexus_id, updated_at, thumbnail_url, picture_url, archives, archives_by_file,
+    `SELECT nexus_id, name, updated_at, thumbnail_url, picture_url, archives, archives_by_file,
             archives_at, nczoning_tagged
        FROM nexus_cache`,
   ).all();
   const index = new Map();
   for (const r of results ?? []) {
     index.set(String(r.nexus_id), {
+      // The mod's title on Nexus. Served as `mod_name`, so a client can label a
+      // mod that supplies several locations by the mod, not by any one of them.
+      name: r.name || null,
       thumbnailUrl: r.thumbnail_url ?? null,
       pictureUrl: r.picture_url ?? null,
       updatedAt: r.updated_at ?? null,
