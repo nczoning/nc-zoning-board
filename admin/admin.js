@@ -99,6 +99,8 @@
     selectedLocation: null,   // id, or '' for a new record
     selectedTag: null,        // slug, or '' for a new tag
     selectedSubmission: null, // submission id
+    mods: [],                 // GET /admin/mods, loaded when the Mods tab opens
+    selectedMod: null,        // nexus id
     // Which tab's detail pane the stacked layout is currently showing, so the
     // one back control and the one history entry know what to close. Null on a
     // wide screen, where the pane is beside the list rather than over it.
@@ -1069,7 +1071,11 @@
    * @param {string} nexusId
    * @param {string|null} fromLocation  the location to go back to, if any
    */
-  async function renderModEditor(nexusId, fromLocation = null) {
+  async function renderModEditor(nexusId, fromLocation = null, pane = '#loc-editor') {
+    // Opened from the Mods tab it renders there, and its location rows lead
+    // across to the Locations tab; opened from a location it replaces that
+    // location's pane and leads back to it.
+    const inModsTab = pane === '#mod-editor';
     clearBanner();
     const res = await api(`/admin/mods/${encodeURIComponent(nexusId)}`);
     if (!res.ok) {
@@ -1122,22 +1128,26 @@
       if (!out.ok) {
         const [kind, message] = describeFailure(out);
         banner(kind, out.status === 409 ? 'Someone else saved this mod since you opened it. It has been reloaded: check it and save again.' : message);
-        if (out.status === 409) renderModEditor(nexusId, fromLocation);
+        if (out.status === 409) renderModEditor(nexusId, fromLocation, pane);
         return;
       }
       await loadLocations();
-      await renderModEditor(nexusId, fromLocation);
+      if (inModsTab) await loadMods();
+      await renderModEditor(nexusId, fromLocation, pane);
       banner('ok', `Saved the mod. ${out.body.locations_updated.length} location(s) rewritten.`);
     };
 
     const rows = locations.map((l) => {
       const own = MOD_SHARED.filter((k) => !follows(l, mod, k));
-      return h('tr', { style: 'cursor:pointer', onclick: () => selectLocation(l.id) },
+      return h('tr', {
+        style: 'cursor:pointer',
+        onclick: () => { if (inModsTab) switchTab('locations'); selectLocation(l.id); },
+      },
         h('td', { text: l.name }),
         h('td', { class: own.length ? null : 'muted', text: own.length ? own.map(fieldPhrase).join(', ') : 'follows the mod' }));
     });
 
-    replace($('#loc-editor'),
+    replace($(pane),
       h('h2', { text: `Mod: ${mod.display_name || mod.nexus_title || mod.nexus_id}` }),
       h('p', { class: 'muted' }, 'Nexus ', nexusLink(mod.nexus_id), ` · ${locations.length} location(s) · modified `, timeEl(mod.modified_at)),
       form,
@@ -1146,13 +1156,98 @@
         saveBtn,
         h('button', {
           class: 'btn secondary', type: 'button', text: fromLocation ? 'Back to the location' : 'Close',
-          onclick: () => selectLocation(fromLocation ?? null),
+          onclick: () => (inModsTab ? selectMod(null) : selectLocation(fromLocation ?? null)),
         })),
       h('h3', { text: 'Its locations' }),
       h('div', { class: 'table-wrap' }, h('table', {},
         h('thead', {}, h('tr', {}, h('th', { text: 'Location' }), h('th', { text: 'Own values' }))),
         h('tbody', {}, rows))));
     refresh();
+  }
+
+  // ------------------------------------------------------------ mods tab --
+
+  async function loadMods() {
+    const res = await api('/admin/mods');
+    if (!res.ok) {
+      const [kind, message] = describeFailure(res);
+      banner(kind, message);
+      return;
+    }
+    state.mods = res.body.mods || [];
+    renderMods();
+  }
+
+  const modTitle = (m) => m.display_name || m.nexus_title || `mod ${m.nexus_id}`;
+
+  const MOD_FILTERS = {
+    several: (m) => m.locations > 1,
+    own: (m) => m.own_values > 0,
+    empty: (m) => m.locations === 0,
+    named: (m) => Boolean(m.display_name) || m.has_notes,
+  };
+
+  function renderMods() {
+    const q = $('#mod-search').value.trim().toLowerCase();
+    const filter = MOD_FILTERS[$('#mod-filter').value] ?? (() => true);
+    const all = state.mods ?? [];
+    const shown = all
+      .filter(filter)
+      .filter((m) => !q || modTitle(m).toLowerCase().includes(q) || m.nexus_id.includes(q))
+      // Most locations first: the mods worth managing as mods are the big ones.
+      .sort((a, b) => b.locations - a.locations || modTitle(a).localeCompare(modTitle(b)));
+
+    replace($('#mod-rows'), shown.map((m) => h('tr', {
+      'aria-selected': m.nexus_id === state.selectedMod ? 'true' : 'false',
+      style: 'cursor:pointer',
+      onclick: () => selectMod(m.nexus_id),
+    },
+    h('td', {}, modTitle(m), m.display_name ? h('span', { class: 'muted', text: ' (display name)' }) : null),
+    h('td', { class: m.locations ? null : 'notice-text', text: m.locations ? String(m.locations) : 'none' }),
+    h('td', { class: m.own_values ? null : 'muted', text: m.own_values ? `${m.own_values} of ${m.locations}` : '—' }),
+    h('td', {}, nexusLink(m.nexus_id)))));
+
+    const empty = all.filter(MOD_FILTERS.empty).length;
+    $('#mod-count').textContent = `${shown.length} shown of ${all.length} mods.${empty ? ` ${empty} with no locations left.` : ''}`;
+  }
+
+  /**
+   * Open a mod in the Mods tab. A mod with no locations gets a delete button
+   * instead of the editor's location list: there is nothing left to inherit
+   * from it, and its tag links block deleting those tags.
+   */
+  async function selectMod(nexusId) {
+    state.selectedMod = nexusId;
+    clearBanner();
+    if (nexusId === null) {
+      closeDetail();
+      renderMods();
+      return replace($('#mod-editor'), h('p', { class: 'muted', text: 'Select a mod to edit it.' }));
+    }
+    renderMods();
+    openDetail('mods');
+    const summary = (state.mods ?? []).find((m) => m.nexus_id === nexusId);
+    if (summary && summary.locations === 0) {
+      return replace($('#mod-editor'),
+        h('h2', { text: `Mod: ${modTitle(summary)}` }),
+        h('p', { class: 'muted', text: 'No location points at this mod any more. It is kept only by its own row, and its tag links stop those tags being deleted.' }),
+        h('div', { class: 'editor-actions' },
+          h('button', {
+            class: 'btn danger', type: 'button', text: 'Delete this mod',
+            onclick: async () => {
+              const res = await api(`/admin/mods/${encodeURIComponent(nexusId)}`, { method: 'DELETE' });
+              if (!res.ok) {
+                const [kind, message] = describeFailure(res);
+                return banner(kind, message);
+              }
+              await loadMods();
+              selectMod(null);
+              banner('ok', `Deleted the empty mod ${nexusId}. It is in the audit log if it is needed again.`);
+            },
+          }),
+          h('button', { class: 'btn secondary', type: 'button', text: 'Close', onclick: () => selectMod(null) })));
+    }
+    return renderModEditor(nexusId, null, '#mod-editor');
   }
 
   function renderLocationDetail(loc) {
@@ -1704,7 +1799,13 @@
     // records, so a reviewer can see the mod was taken down before.
     const batch = sub.kind === 'create_many';
     const hidden = siblings.filter((s) => s.location.status === 'hidden');
-    const rows = siblings.map(({ location, metres }) => h('div', { class: 'sibling' },
+    const distance = (metres) => (metres === null ? 'no coordinates' : `${Math.round(metres).toLocaleString()} m`);
+    const openLocation = (id) => { switchTab('locations'); selectLocation(id); };
+
+    // Hidden records keep the full card: whether to restore one instead is a
+    // decision, and it needs the buttons and the diff. Everything else is a
+    // line, because a mod with twenty pins otherwise buries the approve button.
+    const rows = hidden.map(({ location, metres }) => h('div', { class: 'sibling' },
       h('div', {},
         h('strong', { text: location.name }), ' ',
         h('span', { class: `badge status-${location.status}`, text: location.status }),
@@ -1734,18 +1835,54 @@
           })),
       location.status === 'hidden' && !batch ? hiddenSiblingDiff(sub, location) : null));
 
+    // Close enough to be the same place submitted twice. Called out by name,
+    // since it is the one thing in this panel that should change the decision.
+    const near = siblings
+      .filter((s) => s.location.status !== 'hidden' && s.metres !== null && s.metres <= SAME_PLACE_METRES)
+      .slice(0, 3);
+    const nearest = siblings.find((s) => s.metres !== null);
+    const nexusId = submissionNexusId(sub);
+
     let text;
     if (hidden.length && batch) {
       text = 'This mod already has a HIDDEN record, so it was taken off the map before. A batch adds new records and cannot restore one: check why it was hidden before approving.';
     } else if (hidden.length) {
       text = 'This mod already has a HIDDEN record. That usually means a removal was approved and the mod has been submitted again: restoring keeps one record instead of creating a second.';
     } else {
-      text = `This mod already supplies ${siblings.length} location(s). That is allowed, and normal. Check the distances: a pin a few metres from an existing one is usually the same place twice.`;
+      // The nearest one is named here only when the box below does not already.
+      text = `This mod already has ${siblings.length} location(s) on the map, which is normal.`
+        + (nearest && !near.length
+          ? ` Nearest: ${nearest.location.name}, ${distance(nearest.metres)}${batch ? ' from a proposed pin' : ''}.`
+          : '');
     }
+
+    const line = ({ location, metres }) => h('li', {},
+      h('a', { href: '#', text: location.name, onclick: (e) => { e.preventDefault(); openLocation(location.id); } }),
+      location.status === 'published' ? null : [' ', h('span', { class: `badge status-${location.status}`, text: location.status })],
+      h('span', { class: 'muted', text: ` · ${distance(metres)}` }));
+
     return h('div', { class: `sibling-panel${hidden.length ? ' has-hidden' : ''}` },
       h('p', { class: 'muted', text }),
-      rows);
+      near.length
+        ? h('div', { class: 'sibling-near' },
+          h('p', { text: `Within ${SAME_PLACE_METRES} m of ${batch ? 'a proposed pin' : 'the proposed pin'}, so check it is not the same place:` }),
+          h('ul', { class: 'sibling-list' }, near.map(line)))
+        : null,
+      rows,
+      h('div', { class: 'sibling-actions' },
+        h('details', {},
+          h('summary', { text: `Show all ${siblings.length}, nearest first` }),
+          h('ul', { class: 'sibling-list' }, siblings.map(line))),
+        isModId(nexusId)
+          ? h('button', {
+            class: 'btn secondary', type: 'button', text: 'Open the mod',
+            onclick: () => { switchTab('mods'); selectMod(String(nexusId)); },
+          })
+          : null));
   }
+
+  /** Closer than this to an existing pin of the same mod is flagged as possibly the same place. */
+  const SAME_PLACE_METRES = 50;
 
   /**
    * Grant a create by putting an existing hidden record back on the map, either
@@ -1806,7 +1943,14 @@
     }
     const loc = subjectOf(sub);
     const proposed = sub.payload?.coordinates ?? (sub.kind === 'create' ? null : loc?.coordinates);
-    const pins = [];
+    // A new pin for a mod already on the map: its existing pins in amber, under
+    // the proposed one, so "how close to the others" is read off the map rather
+    // than out of a list of distances.
+    const pins = sub.kind === 'create'
+      ? siblingLocations(sub)
+        .filter(({ location }) => Array.isArray(location.coordinates))
+        .map(({ location }) => ({ coords: location.coordinates, kind: 'current', label: `on the map: ${location.name}` }))
+      : [];
     // Current first, so the proposed pin draws on top of it when they overlap.
     if (loc && loc.coordinates && !sameValue(loc.coordinates, proposed)) {
       pins.push({ coords: loc.coordinates, kind: 'current', label: 'current' });
@@ -1859,7 +2003,11 @@
           fillOpacity: pin.kind === 'proposed' ? 0.6 : 0.2,
         }).addTo(map).bindTooltip(`${pin.label}: ${x}, ${y}`);
       });
-      const latlngs = markers.map((m) => m.getLatLng());
+      // Framed on the proposed pins when there are any. A mod's existing pins
+      // can span the whole city, and fitting those would zoom out past the
+      // detail the reviewer is checking; the ones nearby still show around it.
+      const proposedAt = markers.filter((_, i) => pins[i].kind === 'proposed').map((m) => m.getLatLng());
+      const latlngs = proposedAt.length ? proposedAt : markers.map((m) => m.getLatLng());
 
       if (latlngs.length > 1) map.fitBounds(L.latLngBounds(latlngs).pad(0.6));
       else map.setView(latlngs[0], 4);
@@ -3590,6 +3738,7 @@
 
   const CLOSE_DETAIL = {
     locations: () => selectLocation(null),
+    mods: () => selectMod(null),
     tags: () => selectTag(null),
     queue: () => selectSubmission(null),
   };
@@ -3665,7 +3814,7 @@
 
   // ---------------------------------------------------------------- tabs --
 
-  const TABS = ['overview', 'locations', 'queue', 'candidates', 'tags', 'alerts', 'audit'];
+  const TABS = ['overview', 'locations', 'mods', 'queue', 'candidates', 'tags', 'alerts', 'audit'];
 
   function switchTab(name) {
     // A tab is a different place, so nothing opened over the old one survives
@@ -3679,6 +3828,7 @@
       $(`#tab-${id}`).hidden = id !== name;
     }
     if (name === 'audit') loadAudit();
+    if (name === 'mods') loadMods();
     if (name === 'alerts') loadAlerts();
     // A Leaflet map built while its pane was display:none measured a zero-sized
     // container, so it has to be told the size it actually has now.
@@ -3752,6 +3902,8 @@
     // so the Overview tiles and the controls cannot disagree about what the
     // list is showing.
     $('#loc-search').addEventListener('input', (e) => setFilter({ q: e.target.value }));
+  $('#mod-search').addEventListener('input', renderMods);
+  $('#mod-filter').addEventListener('change', renderMods);
     $('#loc-status').addEventListener('change', (e) => setFilter({ status: e.target.value }));
     $('#loc-category').addEventListener('change', (e) => setFilter({ category: e.target.value }));
 

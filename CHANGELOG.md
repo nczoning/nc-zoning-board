@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Mods:** the fields a mod's locations share (category, authors, credits, description, tags) are stored once on the mod. Editing the mod in the dashboard updates every location that still has the old value; a location with its own value keeps it.
 - **Admin:** each location shows its mod and which fields it holds for itself, and a mod editor says how many locations a change will reach before you save. A mod can have a display name for the map when its Nexus title reads badly.
+- **Admin:** a Mods tab lists every mod by size, with how many of its locations hold their own values. A mod left with no locations is removed automatically, or can be deleted from the tab.
+
+### Changed
+
+- **Admin:** the review queue's "this mod already has N locations" panel is one line plus any existing pin within 50 m, with the full list collapsed. The mini-map shows the mod's existing pins around the proposed one.
 
 ### Fixed
 

@@ -935,6 +935,9 @@ button.breakdown-row:hover .k { color: var(--secondary); }
 }
 
 .mod-summary h3 { margin: 0 0 var(--space-xs); }
+
+/* A mod with no locations left, in the Mods list: worth stopping for. */
+.notice-text { color: var(--tertiary); }
 .mod-reach { margin: var(--space-sm) 0; }
 
 /* A batch submission's locations, one row each. Descriptions wrap rather than
@@ -948,6 +951,35 @@ button.breakdown-row:hover .k { color: var(--secondary); }
     padding: var(--space-sm) var(--space-md);
     border-left: 3px solid var(--border-neutral);
     background: var(--white-02);
+}
+
+/* One line per existing location, so a mod with twenty of them stays short. */
+.sibling-list {
+    margin: var(--space-xs) 0;
+    padding-left: var(--space-lg);
+
+    li { margin: 2px 0; }
+}
+
+/* The pins close enough to be the same place twice: the line worth reading. */
+.sibling-near {
+    margin: var(--space-sm) 0;
+    padding: var(--space-xs) var(--space-sm);
+    border-left: 3px solid var(--tertiary);
+    background: var(--tertiary-05);
+
+    p { margin: 0; }
+}
+
+.sibling-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    margin-top: var(--space-sm);
+
+    summary { cursor: pointer; }
 }
 
 .sibling-panel.has-hidden { border-left-color: var(--tertiary); background: var(--tertiary-05); }
