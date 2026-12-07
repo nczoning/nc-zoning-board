@@ -207,18 +207,28 @@ export async function readTagsForLocations(env, ids) {
  * it at serve time is the other half.
  */
 export async function syncLocationTags(env, locationId, slugs) {
-  const clean = [...new Set(slugs.filter((s) => !RESERVED_SLUGS.has(s)))].sort();
-
-  const statements = [
-    env.DB.prepare('DELETE FROM location_tags WHERE location_id = ?').bind(locationId),
-    ...clean.map((slug) => env.DB.prepare(
-      'INSERT INTO location_tags (location_id, tag_slug) VALUES (?, ?)',
-    ).bind(locationId, slug)),
-  ];
-
+  const { clean, statements } = locationTagStatements(env, locationId, slugs);
   // Batched so the join is never briefly empty for a location that has tags.
   // A cron tick landing between the DELETE and the INSERTs would otherwise
   // materialize that record with no tags at all.
   await env.DB.batch(statements);
   return clean;
+}
+
+/**
+ * The statements that set a location's tags, unrun, so a caller can put them in
+ * a larger batch: approving a multi-pin submission writes every row and every
+ * tag link in one transaction.
+ */
+export function locationTagStatements(env, locationId, slugs) {
+  const clean = [...new Set(slugs.filter((s) => !RESERVED_SLUGS.has(s)))].sort();
+  return {
+    clean,
+    statements: [
+      env.DB.prepare('DELETE FROM location_tags WHERE location_id = ?').bind(locationId),
+      ...clean.map((slug) => env.DB.prepare(
+        'INSERT INTO location_tags (location_id, tag_slug) VALUES (?, ?)',
+      ).bind(locationId, slug)),
+    ],
+  };
 }

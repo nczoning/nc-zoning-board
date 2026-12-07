@@ -155,10 +155,12 @@ NCZ.TURNSTILE_SITE_KEY = "0x4AAAAAAD_ZV_WBiAX688lD";
 
 // Field limits the Worker enforces on a submission. Mirrored here so a
 // submitter is told before sending rather than by a 400 afterwards.
-// Sources: NOTE_MAX and CONTACT_MAX in worker/src/submissions.js,
+// Sources: NOTE_MAX, CONTACT_MAX and MANY_MAX in worker/src/submissions.js,
 // DESCRIPTION_MAX in worker/src/validate.js.
 NCZ.SUBMISSION_NOTE_MAX = 1000;
 NCZ.SUBMISSION_CONTACT_MAX = 200;
+// Locations in one submission, the first included.
+NCZ.SUBMISSION_BATCH_MAX = 100;
 NCZ.NAME_MIN_LENGTH = 3;
 
 // Coordinate bounds for the write path, mirroring TERRAIN_* and COORD_Z_* in

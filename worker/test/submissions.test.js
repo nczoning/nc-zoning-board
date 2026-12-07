@@ -529,3 +529,92 @@ test('a purge with nothing to clear writes nothing', async () => {
   await submit(env, { kind: 'create', payload: VALID, turnstile_token: 't' });
   assert.equal(await purgeSubmitterIps(env, NOW), 0);
 });
+
+
+// ------------------------------------------------------------ create_many ---
+
+/** The fields a batch shares, i.e. VALID without what is set per pin. */
+const SHARED = (({ name, coordinates, ...rest }) => rest)(VALID);
+const pin = (n, over = {}) => ({ name: `Building ${n}`, coordinates: [100 + n, 200, 30], ...over });
+
+test('a batch is queued as one pending row holding every location in full', async () => {
+  const env = envFor();
+  const res = await submit(env, {
+    kind: 'create_many',
+    payload: { ...SHARED, locations: [pin(1), pin(2, { description: 'Its own words.', yaw: 45 })] },
+    turnstile_token: 't',
+  });
+  assert.equal(res.status, 201);
+
+  const queued = rows(env);
+  assert.equal(queued.length, 1, 'one submission, however many pins');
+  assert.equal(queued[0].kind, 'create_many');
+  assert.equal(queued[0].location_id, null);
+
+  const { locations } = JSON.parse(queued[0].payload);
+  assert.equal(locations.length, 2);
+  // Stored expanded, so approval and the queue read ordinary create payloads.
+  assert.deepEqual(locations[0], { ...SHARED, ...pin(1) });
+  assert.equal(locations[1].description, 'Its own words.', "a pin's description overrides the shared one");
+  assert.equal(locations[1].yaw, 45);
+  assert.equal(env.DB.one('SELECT COUNT(*) AS n FROM locations').n, 1, 'and nothing reaches the map');
+});
+
+test('a batch counts once against the rate limit', async () => {
+  const env = envFor();
+  const body = { kind: 'create_many', payload: { ...SHARED, locations: [pin(1), pin(2), pin(3)] }, turnstile_token: 't' };
+  for (let i = 0; i < 5; i += 1) assert.equal((await submit(env, body)).status, 201);
+  assert.equal((await submit(env, body)).status, 429, 'the sixth submission in the hour is refused, not the sixteenth pin');
+});
+
+test('a batch of fewer than two, or more than the cap, is refused', async () => {
+  const env = envFor();
+  for (const locations of [[pin(1)], Array.from({ length: 101 }, (_, i) => pin(i))]) {
+    const res = await submit(env, { kind: 'create_many', payload: { ...SHARED, locations }, turnstile_token: 't' });
+    assert.equal(res.status, 400, `${locations.length} locations`);
+  }
+  assert.equal(rows(env).length, 0);
+});
+
+test('a per-pin field at the top, or a shared field inside a pin, is refused', async () => {
+  const env = envFor();
+  const top = await submit(env, {
+    kind: 'create_many',
+    payload: { ...SHARED, coordinates: [1, 2, 3], locations: [pin(1), pin(2)] },
+    turnstile_token: 't',
+  });
+  assert.equal(top.status, 400);
+  assert.ok((await top.json()).errors.includes('coordinates is set per location, inside payload.locations'));
+
+  const inside = await submit(env, {
+    kind: 'create_many',
+    payload: { ...SHARED, locations: [pin(1), pin(2, { category: 'other' })] },
+    turnstile_token: 't',
+  });
+  assert.equal(inside.status, 400);
+  assert.match((await inside.json()).errors.join('\n'), /location 2 \("Building 2"\): may set only/);
+});
+
+test('a shared mistake is reported once, and a pin mistake names the pin', async () => {
+  const env = envFor();
+  const res = await submit(env, {
+    kind: 'create_many',
+    payload: { ...SHARED, tags: ['no-such-tag'], locations: [pin(1), pin(2, { coordinates: [99999, 0, 0] })] },
+    turnstile_token: 't',
+  });
+  const { errors } = await res.json();
+  assert.equal(errors.filter((e) => e.includes('unknown tag')).length, 1, 'one line, not one per pin');
+  assert.ok(errors.includes('unknown tag(s): no-such-tag'), 'and unprefixed, since it is not about any one pin');
+  assert.ok(errors.some((e) => e.startsWith('location 2 ("Building 2"): coordinate X')));
+});
+
+test('admin-only fields are refused on a batch too', async () => {
+  const env = envFor();
+  const res = await submit(env, {
+    kind: 'create_many',
+    payload: { ...SHARED, status: 'published', locations: [pin(1), pin(2)] },
+    turnstile_token: 't',
+  });
+  assert.equal(res.status, 400);
+  assert.equal(rows(env).length, 0);
+});

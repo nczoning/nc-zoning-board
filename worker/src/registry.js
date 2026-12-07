@@ -15,7 +15,7 @@
  */
 
 import { runRefresh } from './refresh.js';
-import { syncLocationTags, readTagsForLocations } from './tag-registry.js';
+import { syncLocationTags, locationTagStatements, readTagsForLocations } from './tag-registry.js';
 import { parseNexusFiles } from './materialize.js';
 
 /** Payload field -> column, for the fields that map one to one. */
@@ -218,28 +218,47 @@ function buildUpdate(payload) {
  * approved submission too, where the "caller" is an anonymous submitter.
  */
 export async function insertLocation(env, payload, nowIso = new Date().toISOString()) {
-  const id = crypto.randomUUID();
-  const [x, y, z] = payload.coordinates;
-
-  await env.DB.prepare(`
-    INSERT INTO locations (id, name, nexus_id, category, x, y, z, yaw, description,
-      credits, authors, status, admin_notes, added_at, modified_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).bind(
-    id, payload.name, payload.nexus_id, payload.category,
-    x, y, z === undefined ? null : z,
-    payload.yaw ?? null,
-    payload.description ?? '',
-    payload.credits || null,
-    JSON.stringify(payload.authors),
-    payload.status ?? 'published',
-    payload.admin_notes ?? null, nowIso, nowIso,
-  ).run();
-
-  // The join, not just the column. Without this the record materializes with
-  // no tags at all, because resolveTags treats the join as authoritative.
-  await syncLocationTags(env, id, payload.tags);
+  const [id] = await insertLocations(env, [payload], nowIso);
   return id;
+}
+
+/**
+ * Insert several validated payloads in ONE transaction: every row and every tag
+ * link lands, or none does. A multi-pin submission is approved as a whole, and
+ * a half-applied one would be a mod on the map with some of its locations and
+ * a submission that can be neither retried nor rejected cleanly.
+ *
+ * The join, not just the column, for every row. Without it a record
+ * materializes with no tags at all, because resolveTags treats the join as
+ * authoritative.
+ *
+ * @returns {Promise<string[]>} the new ids, in payload order
+ */
+export async function insertLocations(env, payloads, nowIso = new Date().toISOString()) {
+  const ids = [];
+  const statements = [];
+  for (const payload of payloads) {
+    const id = crypto.randomUUID();
+    const [x, y, z] = payload.coordinates;
+    ids.push(id);
+    statements.push(env.DB.prepare(`
+      INSERT INTO locations (id, name, nexus_id, category, x, y, z, yaw, description,
+        credits, authors, status, admin_notes, added_at, modified_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).bind(
+      id, payload.name, payload.nexus_id, payload.category,
+      x, y, z === undefined ? null : z,
+      payload.yaw ?? null,
+      payload.description ?? '',
+      payload.credits || null,
+      JSON.stringify(payload.authors),
+      payload.status ?? 'published',
+      payload.admin_notes ?? null, nowIso, nowIso,
+    ));
+    statements.push(...locationTagStatements(env, id, payload.tags).statements);
+  }
+  await env.DB.batch(statements);
+  return ids;
 }
 
 /**

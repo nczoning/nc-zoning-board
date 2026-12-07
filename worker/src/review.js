@@ -68,7 +68,7 @@ import { writeAudit } from './audit.js';
 import { resolveAlertsByRef } from './alerts.js';
 import {
   getRow, loadAdminRecord, loadAdminRecordById, materializeAfterWrite,
-  insertLocation, patchLocation,
+  insertLocation, insertLocations, patchLocation,
 } from './registry.js';
 
 /** The one pending state, and the three resolved ones. */
@@ -287,6 +287,29 @@ async function applyApproval(
     return { location: after };
   }
 
+  if (submission.kind === 'create_many') {
+    // Every pin revalidated, for the reason the `create` branch gives, and all
+    // of them before anything is written: one bad pin refuses the batch and
+    // leaves it pending, rather than publishing the rest and stranding it.
+    const pins = Array.isArray(payload.locations) ? payload.locations : [];
+    if (!pins.length) {
+      return { error: 'validation_failed', errors: ['this submission holds no locations'], status: 422 };
+    }
+    const tagNames = await readTagSlugs(env);
+    const errors = pins.flatMap((pin, i) => validateLocationInput(pin, { tagNames }).errors
+      .map((message) => `location ${i + 1} ("${pin?.name ?? 'unnamed'}"): ${message}`));
+    if (errors.length) return { error: 'validation_failed', errors, status: 422 };
+
+    const ids = await insertLocations(env, pins, nowIso);
+    const locations = [];
+    for (const id of ids) {
+      const after = await loadAdminRecordById(env, id);
+      await writeAudit(env, { actor, action: 'location.create', target: id, after });
+      locations.push(after);
+    }
+    return { location: locations[0], locations };
+  }
+
   // edit and remove both name an existing record, and it can have been deleted
   // since the submission arrived.
   const beforeRow = await getRow(env, submission.location_id);
@@ -491,6 +514,9 @@ async function act(request, env, ctx, { id, action, actor }) {
       status,
       review_note: body.reason ?? null,
       location_id: applied?.location?.id ?? row.location_id,
+      // Every record a batch approval created, so the log can answer "which
+      // locations came from submission N" without matching timestamps.
+      location_ids: applied?.locations ? applied.locations.map((l) => l.id) : undefined,
       // How the request was granted, not just that it was. An approval that
       // inserted nothing and an approval that inserted a record are different
       // events, and the log is the only place that distinction survives.
@@ -527,6 +553,8 @@ async function act(request, env, ctx, { id, action, actor }) {
   return json(request, {
     submission,
     location: applied?.location ?? null,
+    // Set only for a batch, where `location` is just the first of them.
+    locations: applied?.locations ?? undefined,
     restored: applied?.restored === true,
     // Reported, not inferred from what the caller sent: the dashboard tells the
     // reviewer whether the curated values survived, and that has to come from
