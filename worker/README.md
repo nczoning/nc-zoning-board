@@ -165,7 +165,7 @@ Then press **Rebuild** on the dev dashboard: staging has no cron, so its served
 dataset (KV) keeps the old records until something rebuilds it. Rebuild only
 re-serves the database it is bound to; it never copies from production.
 
-`--table` and `--no-schema` are both load-bearing: a full export carries the
+Both `--table` and `--no-schema` are required: a full export carries the
 schema and the `d1_migrations` table, which staging already has, so it conflicts.
 
 **Copy every registry table, not just `locations`.** The Mods tab lists the
