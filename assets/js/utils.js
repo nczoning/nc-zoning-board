@@ -402,7 +402,10 @@ NCZ.computeVisibleMods = function (allMods, filters) {
   const visible = new Set();
 
   for (const mod of allMods) {
+    // mod_name too, so searching a mod's title finds every location it supplies,
+    // including ones whose own name does not repeat it.
     const matchesSearch = mod.name.toLowerCase().includes(q) ||
+      (mod.mod_name || "").toLowerCase().includes(q) ||
       mod.authors.some((a) => a.toLowerCase().includes(q));
     const matchesCategory = activeCats.includes(mod.category);
     const matchesTags = activeTags.length === 0 ||
@@ -416,6 +419,28 @@ NCZ.computeVisibleMods = function (allMods, filters) {
   }
 
   return visible;
+};
+
+// ── Mod groups ───────────────────────────────────────────────────────────────
+
+// The key that groups one Nexus mod's locations in the sidebar, or null for a
+// record that never groups. WIP and Dummy are shared placeholder ids, not mods,
+// so two unrelated WIP records must not be shown as one mod.
+NCZ.modGroupKey = function (mod) {
+  const id = String(mod.nexus_id ?? "");
+  return /^\d+$/.test(id) ? id : null;
+};
+
+// A location's name as shown inside its mod's group: the mod title is already
+// the group's heading, so "More Ownable Buildings - Ranch House 01" reads as
+// "Ranch House 01". Only a title followed by a separator (- – — : |) is a
+// prefix: "Night City Expanded Shops" under a mod titled "Night City" is one
+// name, and keeps it. Falls back to the full name when nothing would be left.
+NCZ.stripModPrefix = function (name, modName) {
+  if (!modName || !name.toLowerCase().startsWith(modName.toLowerCase())) return name;
+  const rest = name.slice(modName.length);
+  if (!/^\s*[-–—:|]/.test(rest)) return name;
+  return rest.replace(/^[\s\-–—:|]+/, "") || name;
 };
 
 // ── Submission form ──────────────────────────────────────────────────────────
