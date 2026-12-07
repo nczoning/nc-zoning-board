@@ -452,7 +452,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function clearErrors() {
     ERROR_FIELDS.forEach((field) => setFieldError(field, null));
-    extraCards().forEach((card) => setCardError(card, null));
+    extraCards().forEach((card) => {
+      setCardError(card, null);
+      markCardAxes(card, []);
+    });
     markCoordinateAxes([]);
     setFormError(null);
   }
@@ -697,6 +700,10 @@ document.addEventListener("DOMContentLoaded", () => {
       ["x", "y", "z", "yaw"].forEach((k) => {
         if (parsed[k]) card.querySelector(`[data-pin="${k}"]`).value = parsed[k];
       });
+      checkCardCoordinatesLive(card);
+    });
+    ["x", "y", "z"].forEach((axis) => {
+      card.querySelector(`[data-pin="${axis}"]`).addEventListener("input", () => checkCardCoordinatesLive(card));
     });
     extraList.appendChild(card);
     renumberExtraCards();
@@ -709,6 +716,32 @@ document.addEventListener("DOMContentLoaded", () => {
     const el = card.querySelector("[data-pin-error]");
     el.textContent = message ?? "";
     el.hidden = !message;
+  }
+
+  // Outline the card's coordinate boxes that are wrong, as markCoordinateAxes
+  // does for location 1: the red border and the screen-reader state are the
+  // same aria-invalid attribute.
+  function markCardAxes(card, axes) {
+    ["x", "y", "z"].forEach((axis) => {
+      card.querySelector(`[data-pin="${axis}"]`)
+        .setAttribute("aria-invalid", axes.includes(axis) ? "true" : "false");
+    });
+  }
+
+  // The same as-you-type check location 1 gets (validateCoordinatesLive), on
+  // one card: a blank box stands in as 0 and is never marked, so a row still
+  // being typed is unfinished rather than wrong.
+  function checkCardCoordinatesLive(card) {
+    const typed = ["x", "y", "z"].map((axis) => card.querySelector(`[data-pin="${axis}"]`).value.trim());
+    if (typed.every((value) => !value)) {
+      setCardError(card, null);
+      markCardAxes(card, []);
+      return;
+    }
+    const problems = NCZ.coordinateProblems(typed[0] || "0", typed[1] || "0", typed[2] || "0");
+    setCardError(card, problems.message);
+    const filled = new Set(["x", "y", "z"].filter((_, i) => typed[i]));
+    markCardAxes(card, problems.axes.filter((axis) => filled.has(axis)));
   }
 
   // Each card checked with the same rules as location 1, on the form's shared
@@ -734,6 +767,9 @@ document.addEventListener("DOMContentLoaded", () => {
       const own = ["name", "coordinates", "yaw", ...(ownDescription ? ["description"] : [])];
       const messages = own.map((k) => collected.errors[k]).filter(Boolean);
       setCardError(card, messages.join(" "));
+      markCardAxes(card, collected.errors.coordinates
+        ? NCZ.coordinateProblems(read("x"), read("y"), read("z")).axes
+        : []);
       if (messages.length) failed.push(card);
 
       const { name, coordinates, yaw } = collected.values;
