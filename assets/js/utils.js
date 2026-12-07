@@ -610,6 +610,18 @@ NCZ.collectLocationForm = function (raw, { knownTags, fixedNexusId } = {}) {
   return { values, errors };
 };
 
+// The four numbers in a line of the CET position command's output,
+// "x=-1234.5678  y=789.0100  z=42.5000  yaw=180.0000", or null if the text is
+// not one. Lets a submitter paste the whole line into the X box instead of
+// copying four numbers one at a time, which matters most when a mod has dozens
+// of locations to enter.
+NCZ.parseCetPosition = function (text) {
+  const num = "(-?\\d+(?:\\.\\d+)?)";
+  const m = String(text ?? "").match(new RegExp(`x\\s*=\\s*${num}[\\s,]+y\\s*=\\s*${num}[\\s,]+z\\s*=\\s*${num}(?:[\\s,]+yaw\\s*=\\s*${num})?`, "i"));
+  if (!m) return null;
+  return { x: m[1], y: m[2], z: m[3], yaw: m[4] ?? "" };
+};
+
 // The fields of an edit that actually changed, against the record the map is
 // already holding.
 //

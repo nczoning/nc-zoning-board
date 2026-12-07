@@ -579,6 +579,13 @@
                         <input type="number" id="submit-yaw" class="submit-input" placeholder="e.g. 180.0" step="any">
                         <p class="submit-field-error" id="submit-error-yaw" hidden></p>
                     </div>
+                    <div class="submit-field-row submit-create-only submit-extra-section">
+                        <label class="submit-label">More locations from this mod <span class="submit-optional">(optional)</span></label>
+                        <div class="submit-hint">If the same mod adds more than one place, add each one here instead of sending a submission per place. Category, tags, authors and credits below apply to all of them. Leave a description blank to use the one above.</div>
+                        <ol id="submit-extra-locations" class="submit-extra-locations"></ol>
+                        <button type="button" id="submit-add-location-btn" class="terminal-btn submit-add-location-btn">[ + ADD ANOTHER LOCATION ]</button>
+                        <p class="submit-field-error" id="submit-error-extra" hidden></p>
+                    </div>
                     <div class="submit-field-row">
                         <label class="submit-label" for="submit-category">Category</label>
                         <select id="submit-category" class="ui-select">

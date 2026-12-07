@@ -26,11 +26,17 @@ appears within seconds. Rejecting keeps the record of the decision.
 > and the queue says so where you type it. Submissions are anonymous by design;
 > there is no address to reply to.
 
-### Three kinds of submission
+### Four kinds of submission
 
 - **Create**: a new pin. If the mod already has one, the queue lists the
   existing records it would sit beside and how far away they are. That is
   context, not a warning: one mod can legitimately supply several locations.
+- **New pins** (`create_many`): 2 to 100 locations from one mod in one
+  submission. The queue shows what they share once, then one row per location,
+  and the mini-map shows every proposed pin with the mod's existing pins in
+  amber. **Approving publishes all of them, and rejecting turns all of them
+  down.** If some are right and some are not, hold it and ask the submitter to
+  resend, or approve and fix the wrong ones afterwards.
 - **Edit**: a correction sent from a pin's popup. Only the changed fields are
   sent, so the diff is the whole story.
 - **Remove**: a takedown request with a reason. Approving sets the record to

@@ -1329,7 +1329,12 @@
    */
   const pendingSubmissions = () => state.submissions.filter((s) => s.status === 'pending');
 
-  const KIND_LABEL = { create: 'new pin', edit: 'edit', remove: 'removal' };
+  const KIND_LABEL = { create: 'new pin', create_many: 'new pins', edit: 'edit', remove: 'removal' };
+
+  /** A batch's locations, each a whole create payload. Empty for any other kind. */
+  const batchPins = (sub) => (sub.kind === 'create_many' && Array.isArray(sub.payload?.locations)
+    ? sub.payload.locations
+    : []);
 
   /** The location a submission refers to, or null for a create. */
   const subjectOf = (sub) => (sub.location_id
@@ -1339,6 +1344,10 @@
   /** What the row says this submission is about. */
   function subjectLabel(sub) {
     if (sub.kind === 'create') return sub.payload?.name || '(unnamed)';
+    if (sub.kind === 'create_many') {
+      const pins = batchPins(sub);
+      return `${pins.length} locations: ${pins[0]?.name ?? '(unnamed)'}${pins.length > 1 ? ', …' : ''}`;
+    }
     const loc = subjectOf(sub);
     // A submission can outlive its location. Saying so beats rendering a blank
     // cell, which reads as a submission about nothing.
@@ -1354,7 +1363,7 @@
    * the reviewer has to go and check.
    */
   function submissionNexusId(sub) {
-    return sub.payload?.nexus_id ?? subjectOf(sub)?.nexus_id ?? null;
+    return sub.payload?.nexus_id ?? batchPins(sub)[0]?.nexus_id ?? subjectOf(sub)?.nexus_id ?? null;
   }
 
   /**
@@ -1428,6 +1437,7 @@
    */
   function submissionDiff(sub) {
     if (sub.kind === 'create') return renderDiff(null, sub.payload);
+    if (sub.kind === 'create_many') return batchView(sub);
     if (sub.kind === 'remove') {
       return h('p', { class: 'muted', text: 'A removal changes no field. It asks for the pin to come off the map.' });
     }
@@ -1436,6 +1446,33 @@
     const before = {};
     for (const key of Object.keys(sub.payload)) before[key] = loc[key];
     return renderDiff(before, sub.payload);
+  }
+
+  /**
+   * A batch: what every location shares, once, then one row per location with
+   * only what is its own.
+   *
+   * The payload stores every pin in full, so "shared" is worked out here, as the
+   * fields with the same value on every pin. A description that one pin
+   * overrides is therefore not shared, and shows on each row instead, which is
+   * exactly where a reviewer needs to read it.
+   */
+  function batchView(sub) {
+    const pins = batchPins(sub);
+    if (!pins.length) return h('p', { class: 'notice error', text: 'This batch holds no locations. Approving it will be refused.' });
+    const keys = [...new Set(pins.flatMap((p) => Object.keys(p)))];
+    const sharedKeys = keys.filter((k) => pins.every((p) => sameValue(p[k], pins[0][k])));
+    const shared = Object.fromEntries(sharedKeys.map((k) => [k, pins[0][k]]));
+    const ownKeys = ['name', 'coordinates', 'yaw', 'description'].filter((k) => !sharedKeys.includes(k));
+
+    return h('div', {},
+      h('p', { class: 'muted', text: `${pins.length} locations. Shared by all of them:` }),
+      renderDiff(null, shared),
+      h('div', { class: 'table-wrap' }, h('table', { class: 'batch-pins' },
+        h('thead', {}, h('tr', {}, h('th', { text: '#' }), ownKeys.map((k) => h('th', { text: fieldLabel(k) })))),
+        h('tbody', {}, pins.map((pin, i) => h('tr', {},
+          h('td', { class: 'mono', text: String(i + 1) }),
+          ownKeys.map((k) => h('td', { class: k === 'coordinates' || k === 'yaw' ? 'mono' : null, text: humanValue(k, pin[k]) }))))))));
   }
 
   /**
@@ -1450,9 +1487,14 @@
    * almost certainly the same place submitted twice, 2km is a second location.
    */
   function siblingLocations(sub) {
-    const nexusId = sub.payload?.nexus_id;
-    if (sub.kind !== 'create' || !nexusId) return [];
-    const proposed = sub.payload?.coordinates;
+    if (sub.kind !== 'create' && sub.kind !== 'create_many') return [];
+    const nexusId = submissionNexusId(sub);
+    if (!nexusId) return [];
+    // A batch is compared pin by pin and the nearest one wins: the question is
+    // still "is any of this already on the map".
+    const proposed = sub.kind === 'create_many'
+      ? batchPins(sub).map((p) => p.coordinates).filter(Array.isArray)
+      : [sub.payload?.coordinates].filter(Array.isArray);
     return state.locations
       .filter((l) => String(l.nexus_id) === String(nexusId))
       .map((l) => ({
@@ -1460,8 +1502,8 @@
         // CET units, and NCZ.CET_UNITS_PER_METER is 1, so this is metres. Z is
         // left out on purpose: two pins on different floors of one building are
         // the same place for the question being asked here.
-        metres: proposed && l.coordinates
-          ? Math.hypot(proposed[0] - l.coordinates[0], proposed[1] - l.coordinates[1])
+        metres: proposed.length && l.coordinates
+          ? Math.min(...proposed.map((p) => Math.hypot(p[0] - l.coordinates[0], p[1] - l.coordinates[1])))
           : null,
       }))
       .sort((a, b) => (a.metres ?? Infinity) - (b.metres ?? Infinity));
@@ -1500,6 +1542,10 @@
     const siblings = siblingLocations(sub);
     if (!siblings.length) return null;
 
+    // Restoring swaps ONE hidden record for ONE submitted location, which has no
+    // meaning for a batch, and the server refuses it. A batch still lists hidden
+    // records, so a reviewer can see the mod was taken down before.
+    const batch = sub.kind === 'create_many';
     const hidden = siblings.filter((s) => s.location.status === 'hidden');
     const rows = siblings.map(({ location, metres }) => h('div', { class: 'sibling' },
       h('div', {},
@@ -1507,9 +1553,9 @@
         h('span', { class: `badge status-${location.status}`, text: location.status }),
         h('p', { class: 'muted', text: metres === null
           ? 'no coordinates to compare'
-          : `${Math.round(metres).toLocaleString()} m from the proposed pin` })),
+          : `${Math.round(metres).toLocaleString()} m from the ${batch ? 'nearest proposed pin' : 'proposed pin'}` })),
       h('div', { class: 'candidate-actions' },
-        location.status === 'hidden'
+        location.status === 'hidden' && !batch
           ? [
             h('button', {
               class: 'btn', type: 'button', text: 'Restore this instead',
@@ -1529,12 +1575,18 @@
             class: 'btn secondary', type: 'button', text: 'Open it',
             onclick: () => selectLocation(location.id),
           })),
-      location.status === 'hidden' ? hiddenSiblingDiff(sub, location) : null));
+      location.status === 'hidden' && !batch ? hiddenSiblingDiff(sub, location) : null));
 
+    let text;
+    if (hidden.length && batch) {
+      text = 'This mod already has a HIDDEN record, so it was taken off the map before. A batch adds new records and cannot restore one: check why it was hidden before approving.';
+    } else if (hidden.length) {
+      text = 'This mod already has a HIDDEN record. That usually means a removal was approved and the mod has been submitted again: restoring keeps one record instead of creating a second.';
+    } else {
+      text = `This mod already supplies ${siblings.length} location(s). That is allowed, and normal. Check the distances: a pin a few metres from an existing one is usually the same place twice.`;
+    }
     return h('div', { class: `sibling-panel${hidden.length ? ' has-hidden' : ''}` },
-      h('p', { class: 'muted', text: hidden.length
-        ? `This mod already has a HIDDEN record. That usually means a removal was approved and the mod has been submitted again: restoring keeps one record instead of creating a second.`
-        : `This mod already supplies ${siblings.length} location(s). That is allowed, and normal. Check the distances before approving a second pin.` }),
+      h('p', { class: 'muted', text }),
       rows);
   }
 
@@ -1584,6 +1636,17 @@
 
   /** The coordinates a submission wants, and the ones it moves away from. */
   function submissionPins(sub) {
+    if (sub.kind === 'create_many') {
+      // The mod's existing pins first and in amber, so the batch draws on top:
+      // a proposed pin sitting on an existing one is the duplicate to catch.
+      const existing = siblingLocations(sub)
+        .filter(({ location }) => Array.isArray(location.coordinates))
+        .map(({ location }) => ({ coords: location.coordinates, kind: 'current', label: `on the map: ${location.name}` }));
+      const proposed = batchPins(sub)
+        .filter((p) => Array.isArray(p.coordinates))
+        .map((p, i) => ({ coords: p.coordinates, kind: 'proposed', label: `${i + 1}. ${p.name}` }));
+      return [...existing, ...proposed];
+    }
     const loc = subjectOf(sub);
     const proposed = sub.payload?.coordinates ?? (sub.kind === 'create' ? null : loc?.coordinates);
     const pins = [];

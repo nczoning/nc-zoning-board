@@ -37,10 +37,28 @@ import { readCandidates } from './nexus-cache.js';
 import { writeAudit } from './audit.js';
 import { raiseAlert, escapeDiscord } from './alerts.js';
 
-const KINDS = ['create', 'edit', 'remove'];
+const KINDS = ['create', 'create_many', 'edit', 'remove'];
 
 /** Fields only an admin may set. Present in validateLocationInput's writable set. */
 const ADMIN_ONLY = ['status', 'admin_notes', 'source'];
+
+/**
+ * `create_many`: several locations from one mod, sent and reviewed as one.
+ *
+ * The request carries the fields the locations share once, plus a `locations`
+ * array holding only what differs per pin. The Worker expands each pin into a
+ * whole create payload and validates it exactly as a single `create` is, so a
+ * batch cannot express anything a single submission would be refused for.
+ *
+ * Fewer than two is a plain `create`, and is refused here rather than accepted,
+ * so the queue never holds two shapes for the same thing.
+ */
+export const MANY_MIN = 2;
+export const MANY_MAX = 100;
+/** What a pin may set for itself. Everything else is shared, and a pin's description overrides the shared one. */
+const PIN_FIELDS = ['name', 'coordinates', 'yaw', 'description'];
+/** Shared fields that only make sense per pin, so a batch carrying them at the top is a mistake. */
+const PER_PIN_ONLY = ['name', 'coordinates', 'yaw'];
 
 const NOTE_MAX = 1000;
 const CONTACT_MAX = 200;
@@ -144,6 +162,66 @@ function checkPayload(payload, { tagNames, partial }) {
   return { errors: [...errors, ...result.errors], values: stripped };
 }
 
+/**
+ * Expand and validate a `create_many` payload.
+ *
+ * Returns `{errors}` or `{values: {locations: [payload, ...]}}`, where each
+ * payload is a whole create. What is STORED is the expanded list, so approval
+ * and the review queue read ordinary location payloads and never re-derive the
+ * merge.
+ *
+ * An error caused by a shared field would otherwise repeat once per pin, so an
+ * error every pin reports identically is reported once, unprefixed. Anything
+ * else is prefixed with the pin's position and name, which is what the
+ * submitter needs to find it in a list of seventy.
+ */
+function checkMany(payload, { tagNames }) {
+  if (payload === undefined || payload === null || typeof payload !== 'object' || Array.isArray(payload)) {
+    return { errors: ['payload must be an object'] };
+  }
+  const { locations, ...shared } = payload;
+  if (!Array.isArray(locations)) return { errors: ['payload.locations must be an array'] };
+  if (locations.length < MANY_MIN) {
+    return { errors: [`a batch needs at least ${MANY_MIN} locations; send one location as kind "create"`] };
+  }
+  if (locations.length > MANY_MAX) {
+    return { errors: [`a batch holds at most ${MANY_MAX} locations; split it into more than one submission`] };
+  }
+
+  const errors = [];
+  for (const key of PER_PIN_ONLY) {
+    if (Object.prototype.hasOwnProperty.call(shared, key)) {
+      errors.push(`${key} is set per location, inside payload.locations`);
+    }
+  }
+
+  const perPin = locations.map((pin) => {
+    if (pin === null || typeof pin !== 'object' || Array.isArray(pin)) {
+      return { errors: ['must be an object'], values: null };
+    }
+    const extra = Object.keys(pin).filter((k) => !PIN_FIELDS.includes(k));
+    const own = extra.length
+      ? [`may set only ${PIN_FIELDS.join(', ')}; it also sets ${extra.join(', ')}`]
+      : [];
+    const checked = checkPayload({ ...shared, ...pin }, { tagNames, partial: false });
+    return { errors: [...own, ...checked.errors], values: checked.values };
+  });
+
+  const everyPin = (message) => perPin.every((p) => p.errors.includes(message));
+  const sharedErrors = [...new Set(perPin.flatMap((p) => p.errors))].filter(everyPin);
+  errors.push(...sharedErrors);
+  perPin.forEach((p, i) => {
+    const label = typeof locations[i]?.name === 'string' && locations[i].name
+      ? `location ${i + 1} ("${locations[i].name}")`
+      : `location ${i + 1}`;
+    for (const message of p.errors) {
+      if (!sharedErrors.includes(message)) errors.push(`${label}: ${message}`);
+    }
+  });
+
+  return { errors, values: { locations: perPin.map((p) => p.values) } };
+}
+
 function checkText(value, { field, max, required = false }) {
   if (value === undefined || value === null) {
     return required ? [`${field} is required`] : [];
@@ -171,7 +249,9 @@ async function readLocationBase(env, id) {
   return env.DB.prepare('SELECT id, name, modified_at FROM locations WHERE id = ?').bind(id).first();
 }
 
-const KIND_LABEL = { create: 'New location', edit: 'Edit', remove: 'Removal' };
+const KIND_LABEL = {
+  create: 'New location', create_many: 'New locations', edit: 'Edit', remove: 'Removal',
+};
 
 /**
  * The two or three lines that tell a reviewer what landed, without opening
@@ -194,6 +274,19 @@ const KIND_LABEL = { create: 'New location', edit: 'Edit', remove: 'Removal' };
  * render as its own name and nothing else.
  */
 function describeSubmission({ kind, stored, base, note, contact }) {
+  if (kind === 'create_many') {
+    const pins = stored?.locations ?? [];
+    const first = pins[0] ?? {};
+    const lines = [`**${KIND_LABEL[kind]}** · ${pins.length} locations, starting with ${first.name ? escapeDiscord(first.name) : 'unnamed'}`];
+    const facts = [];
+    if (first.category) facts.push(`Category: ${escapeDiscord(first.category, 40)}`);
+    if (first.nexus_id) facts.push(`Nexus: ${escapeDiscord(first.nexus_id, 20)}`);
+    if (facts.length) lines.push(facts.join(' · '));
+    const attached = [note ? 'a note' : null, contact ? 'a contact' : null].filter(Boolean);
+    if (attached.length) lines.push(`Submitter left ${attached.join(' and ')}.`);
+    return lines.join('\n');
+  }
+
   const subject = kind === 'create' ? stored?.name : base?.name;
   const lines = [`**${KIND_LABEL[kind] ?? kind}** · ${subject ? escapeDiscord(subject) : 'unnamed'}`];
 
@@ -282,6 +375,10 @@ async function create(request, env, { fetchImpl = fetch, nowMs = Date.now() } = 
     const checked = checkPayload(body.payload, { tagNames, partial: false });
     errors.push(...checked.errors);
     stored = checked.values ?? null;
+  } else if (kind === 'create_many') {
+    const checked = checkMany(body.payload, { tagNames: await readTagSlugs(env) });
+    errors.push(...checked.errors);
+    stored = checked.values ?? null;
   } else {
     base = await readLocationBase(env, body.location_id);
     if (!base) {
@@ -318,7 +415,7 @@ async function create(request, env, { fetchImpl = fetch, nowMs = Date.now() } = 
      VALUES (?, ?, ?, 'pending', ?, ?, ?, ?, ?)`,
   ).bind(
     kind,
-    kind === 'create' ? null : body.location_id,
+    kind === 'create' || kind === 'create_many' ? null : body.location_id,
     JSON.stringify(stored ?? {}),
     body.submitter_note ?? null,
     body.submitter_contact ?? null,
