@@ -906,7 +906,12 @@ button.breakdown-row:hover .k { color: var(--secondary); }
  * This element IS Leaflet's container, so `background` here is also what beats
  * leaflet.css's `.leaflet-container { background: #ddd }`: same specificity,
  * and this sheet loads second. Do not move it to a descendant selector. */
+/* `flex: none` because the panes are scrolling flex columns (`.split > .panel`)
+   and Leaflet gives this element `overflow: hidden`, which drops its automatic
+   minimum height to 0. Without it the map shrinks to nothing as soon as the
+   pane's content is taller than the pane. */
 .mini-map {
+    flex: none;
     height: 18rem;
     margin-bottom: var(--space-lg);
     border: var(--ui-border-thin) solid var(--secondary-20);
