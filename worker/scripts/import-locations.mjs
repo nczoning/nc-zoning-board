@@ -54,6 +54,7 @@ function dataPaths(dataDir) {
     locations: path.join(dataDir, 'locations'),
     excluded: path.join(dataDir, 'excluded_mods.json'),
     tags: path.join(dataDir, 'tags.json'),
+    mods: path.join(dataDir, 'mod_records.json'),
   };
 }
 
@@ -222,6 +223,29 @@ function readTags(file) {
   };
 }
 
+/**
+ * Mods (migration 0013). A snapshot from after 0013 carries mod_records.json
+ * and is restored as recorded. Either way the 0013 backfill runs afterwards, as
+ * INSERT OR IGNORE: on a fresh database the migration ran before any location
+ * existed and created nothing, and this fills in every mod the file lacks, an
+ * older snapshot's included.
+ */
+function readMods(file) {
+  const records = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : [];
+  const statements = records.flatMap((m) => [
+    'INSERT OR REPLACE INTO mods (nexus_id, display_name, category, authors, credits, description, added_at, modified_at) '
+    + `VALUES (${sql(m.nexus_id)}, ${sql(m.display_name ?? null)}, ${sql(m.category)}, ${sql(JSON.stringify(m.authors ?? []))}, `
+    + `${sql(m.credits ?? null)}, ${sql(m.description ?? '')}, ${sql(m.added_at)}, ${sql(m.modified_at)});`,
+    ...(m.tags ?? []).map((t) => (
+      `INSERT OR IGNORE INTO mod_tags (nexus_id, tag_slug) SELECT ${sql(m.nexus_id)}, ${sql(t)} `
+      + `WHERE ${sql(t)} IN (SELECT slug FROM tags);`
+    )),
+  ]);
+  const migration = fs.readFileSync(path.join(REPO_ROOT, 'worker', 'migrations', '0013_mods.sql'), 'utf8');
+  const backfill = migration.slice(migration.indexOf('INSERT OR IGNORE INTO mods'));
+  return { count: records.length, statements: [...statements, backfill] };
+}
+
 function arg(name) {
   const i = process.argv.indexOf(name);
   return i === -1 ? null : process.argv[i + 1] ?? null;
@@ -252,6 +276,7 @@ async function main() {
   }
 
   const dismissed = readDismissed(paths.excluded, stamp);
+  const mods = readMods(paths.mods);
 
   // Tags the registry will drop. The filter runs in SQL against the target
   // database, so this script cannot refuse them, but a silent truncation would
@@ -290,9 +315,12 @@ async function main() {
     '',
     ...dismissed,
     '',
+    `-- Mods: ${mods.count} recorded, then the 0013 backfill for any the snapshot lacks.`,
+    ...mods.statements,
+    '',
     '-- Printed when this file is executed. `links` must match the header count,',
     '-- and `untagged` must be the number of locations that genuinely have none.',
-    'SELECT (SELECT COUNT(*) FROM locations) AS locations,',
+    'SELECT (SELECT COUNT(*) FROM locations) AS locations, (SELECT COUNT(*) FROM mods) AS mods,',
     '       (SELECT COUNT(*) FROM location_tags) AS links,',
     '       (SELECT COUNT(*) FROM locations l',
     '          WHERE NOT EXISTS (SELECT 1 FROM location_tags lt WHERE lt.location_id = l.id))',

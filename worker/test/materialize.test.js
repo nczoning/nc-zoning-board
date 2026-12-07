@@ -86,6 +86,13 @@ test('mod_name is the cached Nexus title, and null when there is none', () => {
   assert.equal(untitled.full['aaaa-1111'].mod_name, null);
 });
 
+test('a mod\'s display name, when set, is served as mod_name over the Nexus title', () => {
+  const { full } = build([row()], {
+    nexusIndex: index({ 12345: { name: 'nexus_title_v2_FINAL', displayName: 'Readable Title' } }),
+  });
+  assert.equal(full['aaaa-1111'].mod_name, 'Readable Title');
+});
+
 test('no field in a record depends on the clock', () => {
   // The content hash gates the cron KV write, so a time-derived field would
   // make every tick a write. Two builds an hour apart must be byte-identical.

@@ -925,6 +925,18 @@ button.breakdown-row:hover .k { color: var(--secondary); }
  * one mod is a normal approval, and styling it as an alarm would train the
  * reviewer to dismiss it. `.has-hidden` is the case that IS worth stopping
  * for, and only that case gets the warning colour. */
+/* The mod a location belongs to, under its details, and the reach line in the
+   mod editor. Neutral, like the sibling panel: belonging to a mod is normal. */
+.mod-summary {
+    margin: var(--space-md) 0 var(--space-lg);
+    padding: var(--space-sm) var(--space-md);
+    border-left: 3px solid var(--secondary-20);
+    background: var(--white-02);
+}
+
+.mod-summary h3 { margin: 0 0 var(--space-xs); }
+.mod-reach { margin: var(--space-sm) 0; }
+
 /* A batch submission's locations, one row each. Descriptions wrap rather than
    widening the table past the review pane. */
 .batch-pins { margin: var(--space-sm) 0 var(--space-lg); }
