@@ -169,7 +169,7 @@ export function materializeFromD1({
       name: entry.name,
       nexus_id: String(entry.nexus_id),
       // null for WIP / Dummy, which have no Nexus page to take a title from.
-      mod_name: t?.name ?? null,
+      mod_name: t?.displayName ?? t?.name ?? null,
       coordinates: entry.coordinates,
       ...(entry.yaw !== undefined && entry.yaw !== null ? { yaw: entry.yaw } : {}),
       category: entry.category,

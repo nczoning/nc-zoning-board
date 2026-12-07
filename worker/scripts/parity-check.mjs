@@ -115,6 +115,7 @@ function indexFromRows(rows) {
     }
     index.set(String(r.nexus_id), {
       name: r.name || null,
+      displayName: r.display_name || null,
       thumbnailUrl: r.thumbnail_url ?? null,
       pictureUrl: r.picture_url ?? null,
       updatedAt: r.updated_at ?? null,
@@ -178,7 +179,8 @@ async function main() {
   const dismissedRows = query(db, 'SELECT nexus_id FROM dismissed_candidates');
   const nexusRows = query(
     db,
-    'SELECT nexus_id, name, updated_at, thumbnail_url, picture_url, archives FROM nexus_cache',
+    // Joined to mods so mod_name honours display_name, as readNexusIndex does.
+    'SELECT n.nexus_id, n.name, m.display_name, n.updated_at, n.thumbnail_url, n.picture_url, n.archives FROM nexus_cache n LEFT JOIN mods m ON m.nexus_id = n.nexus_id',
   );
 
   // A truncated result set is the failure mode that looks like success, so

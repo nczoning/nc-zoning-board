@@ -132,6 +132,17 @@ export function sqliteD1(seed = {}) {
     ).run(row.slug, row.name ?? null, row.description, row.sort_order ?? null,
       row.created_at ?? 'seed', row.updated_at ?? 'seed');
   }
+  insertRows('mods', seed.mods);
+  for (const [nexusId, tagSlug] of seed.modTags ?? []) {
+    db.prepare('INSERT INTO mod_tags (nexus_id, tag_slug) VALUES (?, ?)').run(nexusId, tagSlug);
+  }
+  // Migration 0013's backfill, run again over the seeded locations. The
+  // migrations above ran on an empty table and created no mods, which is not
+  // what a production database that predates 0013 looks like after applying it.
+  if (seed.backfillMods) {
+    const migration = readFileSync(join(MIGRATIONS, '0013_mods.sql'), 'utf8');
+    db.exec(migration.slice(migration.indexOf('INSERT OR IGNORE INTO mods')));
+  }
   insertRows('submissions', seed.submissions);
   insertRows('nexus_cache', seed.nexusCache);
   insertRows('dismissed_candidates', seed.dismissed);

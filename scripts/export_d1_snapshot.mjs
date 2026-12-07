@@ -299,6 +299,26 @@ async function paged(sqlFor, deps) {
  *
  * @returns {Promise<{locations:number, deleted:number, dismissed:number, tags:number, auditAppended:number, fromAuditId:number}>}
  */
+/**
+ * One mod as the snapshot stores it: authors parsed, tags joined in, key order
+ * fixed so an unchanged mod produces an unchanged file.
+ */
+export function modFile(row, tags) {
+  let authors = [];
+  try { authors = JSON.parse(row.authors); } catch { /* a malformed cell is kept as no authors */ }
+  return {
+    nexus_id: row.nexus_id,
+    display_name: row.display_name ?? null,
+    category: row.category,
+    authors,
+    credits: row.credits ?? null,
+    description: row.description ?? '',
+    tags,
+    added_at: row.added_at,
+    modified_at: row.modified_at,
+  };
+}
+
 export async function exportSnapshot({ outDir, dryRun = false, deps = {} }) {
   const dataDir = path.join(outDir, 'data');
   const locDir = path.join(dataDir, 'locations');
@@ -336,6 +356,23 @@ export async function exportSnapshot({ outDir, dryRun = false, deps = {} }) {
     deps,
   );
 
+  // Mods (migration 0013): the fields a mod's locations share. admin_notes is
+  // left out for the reason it is left out of locations: this branch is public.
+  const mods = await paged(
+    (l, o) => `SELECT nexus_id, display_name, category, authors, credits, description, added_at, modified_at
+                 FROM mods ORDER BY nexus_id LIMIT ${l} OFFSET ${o}`,
+    deps,
+  );
+  const modLinks = await paged(
+    (l, o) => `SELECT nexus_id, tag_slug FROM mod_tags ORDER BY nexus_id, tag_slug LIMIT ${l} OFFSET ${o}`,
+    deps,
+  );
+  const tagsByMod = new Map();
+  for (const { nexus_id: id, tag_slug: slug } of modLinks) {
+    if (!tagsByMod.has(id)) tagsByMod.set(id, []);
+    tagsByMod.get(id).push(slug);
+  }
+
   const auditPath = path.join(dataDir, 'audit_log.jsonl');
   const existingAudit = fs.existsSync(auditPath) ? fs.readFileSync(auditPath, 'utf8') : '';
   const fromAuditId = lastAuditId(existingAudit);
@@ -356,6 +393,7 @@ export async function exportSnapshot({ outDir, dryRun = false, deps = {} }) {
     deleted: stale.length,
     dismissed: dismissed.length,
     tags: tags.length,
+    mods: mods.length,
     auditAppended: auditRows.length,
     fromAuditId,
   };
@@ -369,6 +407,7 @@ export async function exportSnapshot({ outDir, dryRun = false, deps = {} }) {
 
   fs.writeFileSync(path.join(dataDir, 'excluded_mods.json'), serialize(excludedFile(dismissed)));
   fs.writeFileSync(path.join(dataDir, 'tags.json'), serialize(tagsFile(tags)));
+  fs.writeFileSync(path.join(dataDir, 'mod_records.json'), serialize(mods.map((m) => modFile(m, tagsByMod.get(m.nexus_id) ?? []))));
 
   if (auditRows.length) {
     // Append. Rewriting would let a redaction bug or a schema change silently
