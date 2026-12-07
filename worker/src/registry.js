@@ -16,6 +16,7 @@
 
 import { runRefresh } from './refresh.js';
 import { syncLocationTags, locationTagStatements, readTagsForLocations } from './tag-registry.js';
+import { ensureModStatements, ensureModForLocation } from './mods.js';
 import { parseNexusFiles } from './materialize.js';
 
 /** Payload field -> column, for the fields that map one to one. */
@@ -237,6 +238,17 @@ export async function insertLocation(env, payload, nowIso = new Date().toISOStri
 export async function insertLocations(env, payloads, nowIso = new Date().toISOString()) {
   const ids = [];
   const statements = [];
+  // A location for a mod with no mod row yet creates one from its values. Only
+  // the FIRST location of each mod in this batch does: the rest of a batch from
+  // one mod must not add their tags to it. See ensureModStatements.
+  const seenMods = new Set();
+  for (const payload of payloads) {
+    const modId = String(payload.nexus_id ?? '');
+    if (!seenMods.has(modId)) {
+      seenMods.add(modId);
+      statements.push(...ensureModStatements(env, payload, nowIso));
+    }
+  }
   for (const payload of payloads) {
     const id = crypto.randomUUID();
     const [x, y, z] = payload.coordinates;
@@ -304,5 +316,13 @@ export async function patchLocation(
   if (ifMatch && res?.meta?.changes === 0) return { conflict: true };
 
   if (patchesTags) await syncLocationTags(env, id, payload.tags);
+  // Moved to a mod that has no row yet: give it one, from this location.
+  if (Object.prototype.hasOwnProperty.call(payload, 'nexus_id')) {
+    const row = await getRow(env, id);
+    const tags = (await readTagsForLocations(env, [id])).get(id) ?? [];
+    let authors = [];
+    try { authors = JSON.parse(row.authors); } catch { /* none */ }
+    await ensureModForLocation(env, { ...row, authors, tags }, nowIso);
+  }
   return { empty: false };
 }

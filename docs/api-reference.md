@@ -113,7 +113,9 @@ A location record:
 - **Recency is yours to compute**, from `updated_at` and the envelope's
   `recently_updated_days`. The server no longer ships a `recently_updated` bool
   (see [Versioning](#versioning), 0.6.0).
-- **`mod_name`** is the Nexus mod's title, and `null` for WIP/Dummy. One mod can
+- **`mod_name`** is the mod's title: a name the maintainers set for the map when
+  the Nexus title reads badly, otherwise the Nexus title, and `null` for
+  WIP/Dummy. One mod can
   supply several locations, each with its own `name`: group records by `nexus_id`
   and label the group with `mod_name`.
 - `credits` appears only when set; `thumbnail_url` / `picture_url` / `updated_at`

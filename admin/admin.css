@@ -925,6 +925,21 @@ button.breakdown-row:hover .k { color: var(--secondary); }
  * one mod is a normal approval, and styling it as an alarm would train the
  * reviewer to dismiss it. `.has-hidden` is the case that IS worth stopping
  * for, and only that case gets the warning colour. */
+/* The mod a location belongs to, under its details, and the reach line in the
+   mod editor. Neutral, like the sibling panel: belonging to a mod is normal. */
+.mod-summary {
+    margin: var(--space-md) 0 var(--space-lg);
+    padding: var(--space-sm) var(--space-md);
+    border-left: 3px solid var(--secondary-20);
+    background: var(--white-02);
+}
+
+.mod-summary h3 { margin: 0 0 var(--space-xs); }
+
+/* A mod with no locations left, in the Mods list: worth stopping for. */
+.notice-text { color: var(--tertiary); }
+.mod-reach { margin: var(--space-sm) 0; }
+
 /* A batch submission's locations, one row each. Descriptions wrap rather than
    widening the table past the review pane. */
 .batch-pins { margin: var(--space-sm) 0 var(--space-lg); }
@@ -936,6 +951,35 @@ button.breakdown-row:hover .k { color: var(--secondary); }
     padding: var(--space-sm) var(--space-md);
     border-left: 3px solid var(--border-neutral);
     background: var(--white-02);
+}
+
+/* One line per existing location, so a mod with twenty of them stays short. */
+.sibling-list {
+    margin: var(--space-xs) 0;
+    padding-left: var(--space-lg);
+
+    li { margin: 2px 0; }
+}
+
+/* The pins close enough to be the same place twice: the line worth reading. */
+.sibling-near {
+    margin: var(--space-sm) 0;
+    padding: var(--space-xs) var(--space-sm);
+    border-left: 3px solid var(--tertiary);
+    background: var(--tertiary-05);
+
+    p { margin: 0; }
+}
+
+.sibling-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    margin-top: var(--space-sm);
+
+    summary { cursor: pointer; }
 }
 
 .sibling-panel.has-hidden { border-left-color: var(--tertiary); background: var(--tertiary-05); }

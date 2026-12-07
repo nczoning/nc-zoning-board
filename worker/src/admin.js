@@ -25,6 +25,9 @@ import {
   readNexusModMap, archivesView,
 } from './registry.js';
 import { handleReview } from './review.js';
+import {
+  isModId, readMod, listMods, ensureModForLocation, validateModInput, patchMod, removeModIfEmpty,
+} from './mods.js';
 // The single definition of "what archives is this record served". Shared with
 // the materializer on purpose: a second copy here is how the dashboard came to
 // disagree with /v1 about a split page.
@@ -241,6 +244,79 @@ export async function handleAdmin(request, env, ctx) {
   const reviewResponse = await handleReview({ request, env, ctx, actor, method, url });
   if (reviewResponse) return reviewResponse;
 
+  // ---- mods (migration 0013) ---------------------------------------------
+  if (url.pathname === '/admin/mods') {
+    if (method !== 'GET') return json(request, { error: 'method_not_allowed' }, 405);
+    return json(request, { mods: await listMods(env) });
+  }
+
+  const modMatch = url.pathname.match(/^\/admin\/mods\/([^/]+)$/);
+  if (modMatch) {
+    const nexusId = decodeURIComponent(modMatch[1]);
+    if (!isModId(nexusId)) return json(request, { error: 'not_found', detail: 'only a numeric Nexus id is a mod' }, 404);
+
+    const locationsOf = async () => {
+      const { results } = await env.DB.prepare(
+        'SELECT * FROM locations WHERE nexus_id = ? ORDER BY name',
+      ).bind(nexusId).all();
+      const rows = results ?? [];
+      const tagMap = await readTagsForLocations(env, rows.map((r) => r.id));
+      return rows.map((r) => rowToAdmin(r, tagMap.get(r.id) ?? []));
+    };
+
+    if (method === 'GET') {
+      let mod = await readMod(env, nexusId);
+      const locations = await locationsOf();
+      // A mod whose first location was written by a Worker that predates the
+      // table has no row yet. Made here, from that location, so opening it is
+      // enough to bring it under the mod.
+      if (!mod && locations.length) {
+        await ensureModForLocation(env, locations[0]);
+        mod = await readMod(env, nexusId);
+      }
+      if (!mod) return json(request, { error: 'not_found' }, 404);
+      const title = await env.DB.prepare('SELECT name FROM nexus_cache WHERE nexus_id = ?').bind(nexusId).first();
+      return json(request, { mod: { ...mod, nexus_title: title?.name ?? null }, locations });
+    }
+
+    if (method === 'PATCH') {
+      let payload;
+      try { payload = await request.json(); } catch { return json(request, { error: 'invalid_json' }, 400); }
+      const v = validateModInput(payload, { tagNames: await readTagSlugs(env) });
+      if (!v.ok) return json(request, { error: 'validation_failed', errors: v.errors }, 422);
+
+      const before = await readMod(env, nexusId);
+      if (!before) return json(request, { error: 'not_found' }, 404);
+      const ifMatch = (request.headers.get('If-Match') || '').replace(/^"|"$/g, '') || null;
+      const patched = await patchMod(env, nexusId, payload, undefined, { ifMatch });
+      if (patched.conflict) {
+        return json(request, { error: 'stale_write', current: await readMod(env, nexusId) }, 409);
+      }
+      // One audit row for the mod, naming every location the write reached, so
+      // the log answers "why did this location's description change" without
+      // a row per location that repeats the same change.
+      await writeAudit(env, {
+        actor, action: 'mod.update', target: nexusId, before, after: { ...patched.mod, locations_updated: patched.changed },
+      });
+      materializeAfterWrite(env, ctx);
+      return json(request, { mod: patched.mod, locations_updated: patched.changed, locations: await locationsOf() });
+    }
+
+    // Only an empty mod. One with locations is deleted by deleting them, which
+    // keeps "remove a mod from the map" a decision made per location.
+    if (method === 'DELETE') {
+      if (!(await readMod(env, nexusId))) return json(request, { error: 'not_found' }, 404);
+      const removed = await removeModIfEmpty(env, nexusId);
+      if (!removed) {
+        return json(request, { error: 'mod_in_use', detail: 'this mod still has locations; delete or move them first' }, 409);
+      }
+      await writeAudit(env, { actor, action: 'mod.delete', target: nexusId, before: removed });
+      return json(request, { deleted: nexusId });
+    }
+
+    return json(request, { error: 'method_not_allowed' }, 405);
+  }
+
   // ---- list --------------------------------------------------------------
   if (listMatch && method === 'GET') {
     const { results } = await env.DB.prepare('SELECT * FROM locations ORDER BY name').all();
@@ -379,6 +455,11 @@ export async function handleAdmin(request, env, ctx) {
 
     const after = await loadAdminRecord(env, await getRow(env, id));
     await writeAudit(env, { actor, action: 'location.update', target: id, before, after });
+    // Moved to another mod: the one it left may now have no locations.
+    if (String(beforeRow.nexus_id) !== String(after.nexus_id)) {
+      const emptied = await removeModIfEmpty(env, beforeRow.nexus_id);
+      if (emptied) await writeAudit(env, { actor, action: 'mod.delete', target: String(beforeRow.nexus_id), before: emptied });
+    }
     materializeAfterWrite(env, ctx);
     return json(request, { location: after });
   }
@@ -398,6 +479,10 @@ export async function handleAdmin(request, env, ctx) {
     // audit log. `status: 'hidden'` remains the right move for a mod pulled
     // from the map; this is for records that should never have existed.
     await writeAudit(env, { actor, action: 'location.delete', target: id, before });
+    // Its mod's last location: the mod goes too, in its own audit row so the
+    // log can bring it back exactly as it was.
+    const emptied = await removeModIfEmpty(env, beforeRow.nexus_id);
+    if (emptied) await writeAudit(env, { actor, action: 'mod.delete', target: String(beforeRow.nexus_id), before: emptied });
     materializeAfterWrite(env, ctx);
     return json(request, { deleted: id });
   }
@@ -491,17 +576,17 @@ async function handleTags({ request, env, ctx, actor, method, tagListMatch, tagO
     // which only fires with foreign keys enforced. D1 enforces them by default;
     // if that ever stops being true the rename silently orphans every link,
     // so the count is re-read below and compared.
-    const usedBefore = (await env.DB.prepare(
-      'SELECT COUNT(*) AS n FROM location_tags WHERE tag_slug = ?',
-    ).bind(slug).first())?.n ?? 0;
+    // Links from mods count too (migration 0013): mod_tags cascades the same way.
+    const linkCount = async (s) => (await env.DB.prepare(
+      'SELECT (SELECT COUNT(*) FROM location_tags WHERE tag_slug = ?) + (SELECT COUNT(*) FROM mod_tags WHERE tag_slug = ?) AS n',
+    ).bind(s, s).first())?.n ?? 0;
+    const usedBefore = await linkCount(slug);
 
     await env.DB.prepare(`UPDATE tags SET ${sets.join(', ')} WHERE slug = ?`).bind(...binds).run();
 
     const newSlug = renaming ? payload.slug : slug;
     if (renaming) {
-      const usedAfter = (await env.DB.prepare(
-        'SELECT COUNT(*) AS n FROM location_tags WHERE tag_slug = ?',
-      ).bind(newSlug).first())?.n ?? 0;
+      const usedAfter = await linkCount(newSlug);
       if (usedAfter !== usedBefore) {
         // Loud, not silent: the tag now exists under the new slug but the
         // locations no longer point at it. Reporting 200 here would hand back a
@@ -542,6 +627,17 @@ async function handleTags({ request, env, ctx, actor, method, tagListMatch, tagO
       ).bind(slug).first())?.n ?? users.length;
       return json(request, {
         error: 'tag_in_use', slug, usage_count: total, locations: users,
+      }, 409);
+    }
+
+    // A mod can hold a tag none of its locations do. mod_tags has no ON DELETE,
+    // so deleting it would fail on the foreign key; refuse first, and name them.
+    const { results: mods } = await env.DB.prepare(
+      'SELECT nexus_id FROM mod_tags WHERE tag_slug = ? ORDER BY nexus_id',
+    ).bind(slug).all();
+    if (mods?.length) {
+      return json(request, {
+        error: 'tag_in_use', slug, usage_count: mods.length, locations: [], mods: mods.map((m) => m.nexus_id),
       }, 409);
     }
 
