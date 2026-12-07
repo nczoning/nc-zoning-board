@@ -897,7 +897,45 @@ body.cluster-panel-resizing * {
     padding: 0;
 }
 
-.mod-item {
+/* One Nexus mod that supplies several locations: a row that expands in place.
+   The header shares the .mod-item rule below and its inner class names, so it
+   reads as one more row; only the button reset, the toggle and the count are
+   its own. The children are ordinary .mod-item rows, indented under a rule in
+   the theme accent so it is clear which mod they belong to. */
+.mod-group-header {
+    display: block;
+    width: 100%;
+    background: none;
+    border: none;
+    border-bottom: var(--ui-border-thin) solid var(--surface-hover);
+    color: inherit;
+    font: inherit;
+    text-align: left;
+
+    .mod-group-toggle::before {
+        content: "▸";
+        display: inline-block;
+        color: var(--secondary);
+        transition: transform 0.15s ease;
+    }
+
+    &[aria-expanded="true"] .mod-group-toggle::before { transform: rotate(90deg); }
+
+    .mod-group-count {
+        color: var(--secondary);
+        font-size: var(--text-sm);
+    }
+}
+
+.mod-group-children {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 0 1rem;
+    border-left: 2px solid var(--secondary);
+}
+
+.mod-item,
+.mod-group-header {
     padding: 1rem;
     border-bottom: var(--ui-border-thin) solid var(--surface-hover);
     cursor: pointer;

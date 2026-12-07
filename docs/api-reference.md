@@ -113,6 +113,9 @@ A location record:
 - **Recency is yours to compute**, from `updated_at` and the envelope's
   `recently_updated_days`. The server no longer ships a `recently_updated` bool
   (see [Versioning](#versioning), 0.6.0).
+- **`mod_name`** is the Nexus mod's title, and `null` for WIP/Dummy. One mod can
+  supply several locations, each with its own `name`: group records by `nexus_id`
+  and label the group with `mod_name`.
 - `credits` appears only when set; `thumbnail_url` / `picture_url` / `updated_at`
   are `null` when unknown (e.g. WIP/Dummy entries with no Nexus page, which
   therefore can never read as recently updated).
@@ -146,7 +149,7 @@ so don't substitute one for another:
 
 `version` is SemVer for the API surface.
 
-> ⚠️ **The API is currently pre-1.0 (`0.5.1`), and the rules below are inverted
+> ⚠️ **The API is currently pre-1.0 (`0.6.1`), and the rules below are inverted
 > while it is.** The surface was rolled back from `1.3.0` because nothing
 > consuming it has shipped yet, and the D1 work took shape changes rather than
 > deferring them. On a 1.x line each of those would need
@@ -185,7 +188,8 @@ which on a 1.x line would each have cost a MAJOR plus a path move:
 | **breaking:** `/v1/tags` becomes an array of records | would be 2.0.0 | 0.4.0 |
 | **breaking:** `source` and the synthetic `nczoning` tag leave every location record | would be 3.0.0 | 0.5.0 |
 | `/v1/meta.skipped` lists every open candidate | 3.0.1 | 0.5.1 |
-| **breaking:** `recently_updated` leaves every location record | would be 4.0.0 | **0.6.0** *(current)* |
+| **breaking:** `recently_updated` leaves every location record | would be 4.0.0 | 0.6.0 |
+| `mod_name` on every location record | 4.1.0 | **0.6.1** *(current)* |
 
 The rollback was mechanical: the MINOR digit was preserved and the MAJOR dropped,
 so the three additive changes already made survived as `0.3.0`. The breaking
@@ -199,7 +203,7 @@ policy backfilled it to `1.3.0`, which shipped in 1.7.0, and it was rolled back 
 `0.3.0` in 1.7.2. The middle column above is a reconstruction (what each
 deploy *should* have served); the right-hand column is what the API serves today.
 
-⚠️ **`0.6.0` is numerically lower than the `1.3.0` some earlier deploys served.**
+⚠️ **`0.6.1` is numerically lower than the `1.3.0` some earlier deploys served.**
 Nothing compares this field numerically (verified before the rollback), but a
 consumer that starts doing so must not read the decrease as a downgrade.
 

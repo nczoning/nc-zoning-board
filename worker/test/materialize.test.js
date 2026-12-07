@@ -44,9 +44,9 @@ const build = (rows, over = {}) => materializeFromD1({
   ...over,
 });
 
-/** readNexusIndex()'s shape, for the four Nexus-derived fields. */
+/** readNexusIndex()'s shape, for the Nexus-derived fields. */
 const index = (entries) => new Map(Object.entries(entries).map(([id, e]) => [id, {
-  thumbnailUrl: null, pictureUrl: null, updatedAt: null, archives: [], ...e,
+  name: null, thumbnailUrl: null, pictureUrl: null, updatedAt: null, archives: [], ...e,
 }]));
 
 test('a NULL z rebuilds the legacy 2-element coordinate pair, not [x, y, null]', () => {
@@ -72,10 +72,18 @@ test('NULL and empty-string credits both omit the key', () => {
 test('key order matches merge.js, because the gate compares bytes', () => {
   const { full } = build([row()]);
   assert.deepEqual(Object.keys(full['aaaa-1111']), [
-    'id', 'name', 'nexus_id', 'coordinates', 'yaw', 'category', 'tags', 'authors',
+    'id', 'name', 'nexus_id', 'mod_name', 'coordinates', 'yaw', 'category', 'tags', 'authors',
     'district', 'subdistrict', 'description', 'credits',
     'thumbnail_url', 'picture_url', 'updated_at',
   ]);
+});
+
+test('mod_name is the cached Nexus title, and null when there is none', () => {
+  const titled = build([row()], { nexusIndex: index({ 12345: { name: 'More Ownable Buildings' } }) });
+  assert.equal(titled.full['aaaa-1111'].mod_name, 'More Ownable Buildings');
+  // Present-and-null rather than absent, so every record has the same keys.
+  const untitled = build([row()], { nexusIndex: index({}) });
+  assert.equal(untitled.full['aaaa-1111'].mod_name, null);
 });
 
 test('no field in a record depends on the clock', () => {
