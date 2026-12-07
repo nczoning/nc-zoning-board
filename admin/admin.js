@@ -999,6 +999,162 @@
         : null);
   }
 
+  // ---------------------------------------------------------------- mods --
+  //
+  // A mod holds the fields its locations share (migration 0013). Inheritance is
+  // by value: a location follows the mod on a field while it holds the mod's
+  // value, and editing the mod rewrites exactly those. So "follows" is worked
+  // out here by comparing, and there is no flag to read or keep in step.
+
+  const MOD_SHARED = ['category', 'authors', 'credits', 'description', 'tags'];
+  const isModId = (id) => /^\d+$/.test(String(id ?? ''));
+
+  /** A shared field's value in a form both a mod and a location compare equal in. */
+  const sharedValue = (key, v) => {
+    if (key === 'tags') return [...(v ?? [])].sort();
+    if (key === 'credits') return v || null;
+    if (key === 'description') return v ?? '';
+    return v;
+  };
+  const follows = (loc, mod, key) => sameValue(sharedValue(key, loc[key]), sharedValue(key, mod[key]));
+
+  /**
+   * The mod a location belongs to, under its details: what it inherits, what
+   * it holds for itself, and the way into the mod editor. Loaded after the
+   * detail renders, so opening a record is never slowed by it.
+   */
+  function modSection(loc) {
+    const box = h('div', { class: 'mod-summary' }, h('p', { class: 'muted', text: 'Loading the mod…' }));
+    (async () => {
+      const res = await api(`/admin/mods/${encodeURIComponent(loc.nexus_id)}`);
+      if (!box.isConnected) return;
+      if (!res.ok) {
+        replace(box, h('p', { class: 'muted', text: 'The mod could not be loaded.' }));
+        return;
+      }
+      const { mod, locations } = res.body;
+      const own = MOD_SHARED.filter((k) => !follows(loc, mod, k));
+      replace(box,
+        h('h3', { text: `Mod: ${mod.display_name || mod.nexus_title || mod.nexus_id}` }),
+        h('p', { class: 'muted', text: own.length
+          ? `One of ${locations.length} location(s). Has its own ${own.map(fieldPhrase).join(', ')}; follows the mod for the rest.`
+          : `One of ${locations.length} location(s). Follows the mod on every shared field.` }),
+        h('button', {
+          class: 'btn secondary', type: 'button', text: 'Edit the mod',
+          onclick: () => renderModEditor(loc.nexus_id, loc.id),
+        }));
+    })();
+    return box;
+  }
+
+  function readModForm(form) {
+    const val = (name) => form.elements[name]?.value ?? '';
+    const orNull = (name) => (val(name).trim() === '' ? null : val(name).trim());
+    return {
+      display_name: orNull('display_name'),
+      category: val('category'),
+      authors: val('authors').split(',').map((a) => a.trim()).filter(Boolean),
+      credits: orNull('credits'),
+      description: val('description'),
+      tags: [...form.querySelectorAll('input[name="tag"]:checked')].map((i) => i.value),
+      admin_notes: orNull('admin_notes'),
+    };
+  }
+
+  /**
+   * Edit a mod. Says, before saving, how many locations each change will
+   * rewrite: a mod edit is the one write in the dashboard that reaches records
+   * the reviewer is not looking at, so the reach is shown rather than implied.
+   *
+   * @param {string} nexusId
+   * @param {string|null} fromLocation  the location to go back to, if any
+   */
+  async function renderModEditor(nexusId, fromLocation = null) {
+    clearBanner();
+    const res = await api(`/admin/mods/${encodeURIComponent(nexusId)}`);
+    if (!res.ok) {
+      const [kind, message] = describeFailure(res);
+      return banner(kind, message);
+    }
+    const { mod, locations } = res.body;
+
+    const form = h('form', { autocomplete: 'off', onsubmit: (e) => e.preventDefault() },
+      field('Display name', input('display_name', mod.display_name ?? '', { placeholder: mod.nexus_title || 'the Nexus title' }),
+        'Blank uses the Nexus title. Set it only when that title reads badly on the map.'),
+      field('Category', select('category', CATEGORIES, mod.category)),
+      field('Authors', input('authors', mod.authors.join(', '), { placeholder: 'comma separated' })),
+      field('Credits', input('credits', mod.credits ?? '', { placeholder: 'blank for none' })),
+      field('Description', h('textarea', { name: 'description', maxlength: '500' }, mod.description || '')),
+      field('Tags', tagPicker(mod.tags)),
+      field('Admin notes', h('textarea', { name: 'admin_notes', placeholder: 'internal, never served on /v1' }, mod.admin_notes || '')));
+
+    const reach = h('p', { class: 'muted mod-reach' });
+    const saveBtn = h('button', { class: 'btn', type: 'button', text: 'Save the mod' });
+
+    const changes = () => {
+      const current = readModForm(form);
+      return Object.fromEntries(Object.entries(current).filter(([k, v]) => (MOD_SHARED.includes(k)
+        ? !sameValue(sharedValue(k, v), sharedValue(k, mod[k]))
+        : (v ?? null) !== (mod[k] ?? null))));
+    };
+    const refresh = () => {
+      const patch = changes();
+      const keys = Object.keys(patch);
+      saveBtn.disabled = keys.length === 0;
+      if (!keys.length) { reach.textContent = 'No changes.'; return; }
+      const parts = keys.filter((k) => MOD_SHARED.includes(k)).map((k) => {
+        const n = locations.filter((l) => follows(l, mod, k)).length;
+        return `${fieldPhrase(k)} on ${n} of ${locations.length}`;
+      });
+      reach.textContent = parts.length
+        ? `Saving rewrites ${parts.join('; ')} location(s). Locations with their own value keep it.`
+        : 'Saving changes the mod only. No location is rewritten.';
+    };
+    form.addEventListener('input', refresh);
+    form.addEventListener('change', refresh);
+
+    saveBtn.onclick = async () => {
+      saveBtn.disabled = true;
+      const out = await api(`/admin/mods/${encodeURIComponent(nexusId)}`, {
+        method: 'PATCH', body: changes(), headers: { 'If-Match': `"${mod.modified_at}"` },
+      });
+      saveBtn.disabled = false;
+      if (!out.ok) {
+        const [kind, message] = describeFailure(out);
+        banner(kind, out.status === 409 ? 'Someone else saved this mod since you opened it. It has been reloaded: check it and save again.' : message);
+        if (out.status === 409) renderModEditor(nexusId, fromLocation);
+        return;
+      }
+      await loadLocations();
+      await renderModEditor(nexusId, fromLocation);
+      banner('ok', `Saved the mod. ${out.body.locations_updated.length} location(s) rewritten.`);
+    };
+
+    const rows = locations.map((l) => {
+      const own = MOD_SHARED.filter((k) => !follows(l, mod, k));
+      return h('tr', { style: 'cursor:pointer', onclick: () => selectLocation(l.id) },
+        h('td', { text: l.name }),
+        h('td', { class: own.length ? null : 'muted', text: own.length ? own.map(fieldPhrase).join(', ') : 'follows the mod' }));
+    });
+
+    replace($('#loc-editor'),
+      h('h2', { text: `Mod: ${mod.display_name || mod.nexus_title || mod.nexus_id}` }),
+      h('p', { class: 'muted' }, 'Nexus ', nexusLink(mod.nexus_id), ` · ${locations.length} location(s) · modified `, timeEl(mod.modified_at)),
+      form,
+      reach,
+      h('div', { class: 'editor-actions' },
+        saveBtn,
+        h('button', {
+          class: 'btn secondary', type: 'button', text: fromLocation ? 'Back to the location' : 'Close',
+          onclick: () => selectLocation(fromLocation ?? null),
+        })),
+      h('h3', { text: 'Its locations' }),
+      h('div', { class: 'table-wrap' }, h('table', {},
+        h('thead', {}, h('tr', {}, h('th', { text: 'Location' }), h('th', { text: 'Own values' }))),
+        h('tbody', {}, rows))));
+    refresh();
+  }
+
   function renderLocationDetail(loc) {
     const row = (label, value, cls) => [
       h('dt', { text: label }),
@@ -1032,6 +1188,7 @@
         row('Updated on Nexus', loc.nexus_updated_at ? timeEl(loc.nexus_updated_at) : null),
         row('Install files', archivesCell(loc)),
       )),
+      isModId(loc.nexus_id) ? modSection(loc) : null,
       locationMap(loc),
       h('div', { class: 'editor-actions' },
         h('button', {
