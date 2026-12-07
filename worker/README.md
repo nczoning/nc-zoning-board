@@ -151,16 +151,29 @@ health monitor does not watch it, so nothing there refreshes or is observed;
 **Reseed it by copying production**, then treat it as disposable:
 
 ```bash
-npx wrangler d1 export nczoning-data --remote \
-  --table locations --table dismissed_candidates --no-schema \
-  --output .import/prod-data.sql -y
+npx wrangler d1 export nczoning-data --remote --no-schema -y --output .import/p1.sql \
+  --table tags --table locations --table location_tags
+npx wrangler d1 export nczoning-data --remote --no-schema -y --output .import/p2.sql \
+  --table mods --table mod_tags --table dismissed_candidates
 npx wrangler d1 execute nczoning-data-staging --env staging --remote \
-  --command "DELETE FROM locations; DELETE FROM dismissed_candidates;"
-npx wrangler d1 execute nczoning-data-staging --env staging --remote --file .import/prod-data.sql
+  --command "DELETE FROM mod_tags; DELETE FROM location_tags; DELETE FROM mods; DELETE FROM locations; DELETE FROM dismissed_candidates; DELETE FROM tags;"
+npx wrangler d1 execute nczoning-data-staging --env staging --remote --file .import/p1.sql
+npx wrangler d1 execute nczoning-data-staging --env staging --remote --file .import/p2.sql
 ```
 
-`--table` and `--no-schema` are both load-bearing: a full export carries the
+Then press **Rebuild** on the dev dashboard: staging has no cron, so its served
+dataset (KV) keeps the old records until something rebuilds it. Rebuild only
+re-serves the database it is bound to; it never copies from production.
+
+Both `--table` and `--no-schema` are required: a full export carries the
 schema and the `d1_migrations` table, which staging already has, so it conflicts.
+
+**Copy every registry table, not just `locations`.** The Mods tab lists the
+`mods` table, which migration 0013 backfilled once from `locations`; a reseed
+that copies `locations` alone leaves every mod newer than that migration
+missing from staging. A new registry table joins both lists here. Each export
+opens with `PRAGMA defer_foreign_keys=TRUE`, so the order of rows inside a file
+does not matter.
 
 **Reseed staging from an export, not by regenerating.** `import-locations.mjs`
 run against a stale directory produces *equivalent* data, not a *copy*: it

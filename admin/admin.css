@@ -749,7 +749,12 @@ button.breakdown-row:hover .k { color: var(--secondary); }
 }
 
 /* The editor pane scrolls its own content when a long form outgrows it. */
-#loc-editor, #tag-editor { overflow-y: auto; }
+#loc-editor, #mod-editor, #tag-editor { overflow-y: auto; }
+
+/* The mod editor ends in its own locations table. `.split .table-wrap` above is
+   written for the list pane, and here it would let that table shrink to its
+   header row instead of the pane scrolling. Keep it at its natural height. */
+#mod-editor .table-wrap { flex: 0 0 auto; }
 
 @media (max-width: 70rem) {
     /* Stacked, the two-pane trick stops making sense: give the page back its
