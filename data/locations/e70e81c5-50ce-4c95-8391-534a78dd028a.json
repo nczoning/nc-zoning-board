@@ -1,0 +1,24 @@
+{
+    "id": "e70e81c5-50ce-4c95-8391-534a78dd028a",
+    "name": "More Ownable Buildings - West Wind Residence II",
+    "nexus_id": "40265",
+    "category": "location-overhaul",
+    "coordinates": [
+        -2562.44,
+        -2615.73,
+        25.12
+    ],
+    "tags": [
+        "apartment",
+        "entertainment",
+        "neokitsch",
+        "shop"
+    ],
+    "authors": [
+        "XSteezusX"
+    ],
+    "description": "West Wind Estate tower made enterable: apartments with elevators, a sky lounge with bartenders and shops, skybridge.",
+    "status": "published",
+    "added_at": "2026-12-07T08:35:22.453Z",
+    "modified_at": "2026-12-07T08:35:22.453Z"
+}

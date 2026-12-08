@@ -1,0 +1,22 @@
+{
+    "id": "3d0423ad-0a1f-455f-bde7-c747e0017ade",
+    "name": "More Ownable Buildings - The Works (garage + loft + club)",
+    "nexus_id": "40265",
+    "category": "location-overhaul",
+    "coordinates": [
+        -1174,
+        -309.66,
+        8.92
+    ],
+    "tags": [
+        "entertainment",
+        "house"
+    ],
+    "authors": [
+        "XSteezusX"
+    ],
+    "description": "Industrial building turned into The Works: futuristic auto shop, loft apartment and a private club.",
+    "status": "published",
+    "added_at": "2026-12-07T08:34:55.342Z",
+    "modified_at": "2026-12-07T08:34:55.342Z"
+}

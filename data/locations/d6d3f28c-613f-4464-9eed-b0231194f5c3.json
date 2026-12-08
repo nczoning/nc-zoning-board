@@ -1,0 +1,22 @@
+{
+    "id": "d6d3f28c-613f-4464-9eed-b0231194f5c3",
+    "name": "More Ownable Buildings - Turbine Loft 03",
+    "nexus_id": "40265",
+    "category": "location-overhaul",
+    "coordinates": [
+        587.95,
+        -1988.79,
+        34.35
+    ],
+    "tags": [
+        "apartment",
+        "house"
+    ],
+    "authors": [
+        "XSteezusX"
+    ],
+    "description": "Industrial vent building turned into a loft: lounge, workshop, kitchen, upstairs bedroom.",
+    "status": "published",
+    "added_at": "2026-12-07T20:19:47.396Z",
+    "modified_at": "2026-12-07T20:19:47.396Z"
+}

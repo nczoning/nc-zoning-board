@@ -1,0 +1,24 @@
+{
+    "id": "d1e91a5b-07ed-4a8c-886b-492b93e296e4",
+    "name": "PetroChem Building VIP Opened",
+    "nexus_id": "40264",
+    "category": "location-overhaul",
+    "coordinates": [
+        -1198.77,
+        26.92,
+        24.04
+    ],
+    "tags": [
+        "corpo",
+        "entertainment",
+        "neokitsch",
+        "shop"
+    ],
+    "authors": [
+        "XSteezusX"
+    ],
+    "description": "The Petrochem HQ tower fully open: 13 floors, working elevator, ripperdocs, gunsmiths, casino and a rooftop club.",
+    "status": "published",
+    "added_at": "2026-12-07T08:35:34.374Z",
+    "modified_at": "2026-12-07T08:35:34.374Z"
+}

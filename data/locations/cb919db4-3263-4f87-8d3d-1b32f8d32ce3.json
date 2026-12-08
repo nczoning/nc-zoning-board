@@ -1,0 +1,25 @@
+{
+    "id": "cb919db4-3263-4f87-8d3d-1b32f8d32ce3",
+    "name": "DELANGE_Mansion",
+    "nexus_id": "27180",
+    "category": "new-location",
+    "coordinates": [
+        230.5794,
+        1093.3668,
+        200.7601
+    ],
+    "yaw": -14.4279,
+    "tags": [
+        "apartment",
+        "corpo",
+        "house",
+        "kitsch"
+    ],
+    "authors": [
+        "77reye"
+    ],
+    "description": "(2.31/2.5) Adds a brand new safehouse location. Cantilevered over the North Oak hills, this custom built safehouse offers stunning views of the Night City skyline as well as the surrounding mountains.",
+    "status": "published",
+    "added_at": "2026-12-07T21:36:06.132Z",
+    "modified_at": "2026-12-07T21:36:06.132Z"
+}

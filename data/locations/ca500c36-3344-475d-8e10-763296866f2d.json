@@ -1,0 +1,22 @@
+{
+    "id": "ca500c36-3344-475d-8e10-763296866f2d",
+    "name": "More Ownable Buildings - Scav Garage Shack 05",
+    "nexus_id": "40265",
+    "category": "location-overhaul",
+    "coordinates": [
+        -253.11,
+        -1831.83,
+        9.13
+    ],
+    "tags": [
+        "house",
+        "nomad"
+    ],
+    "authors": [
+        "XSteezusX"
+    ],
+    "description": "Scav garage shack made enterable: working roll-up garage, workshop and living room.",
+    "status": "published",
+    "added_at": "2026-12-07T08:35:41.538Z",
+    "modified_at": "2026-12-07T08:35:41.538Z"
+}

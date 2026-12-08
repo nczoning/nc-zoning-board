@@ -1,0 +1,23 @@
+{
+    "id": "a0d48892-54be-4446-89a5-2b35dd5696a7",
+    "name": "More Ownable Buildings - Pizza Padre Block",
+    "nexus_id": "40265",
+    "category": "location-overhaul",
+    "coordinates": [
+        -1174.92,
+        -368.86,
+        9.51
+    ],
+    "tags": [
+        "apartment",
+        "entertainment",
+        "shop"
+    ],
+    "authors": [
+        "XSteezusX"
+    ],
+    "description": "Arroyo block with an enterable Pizza Padre, a bar and lounge, two apartments and a penthouse.",
+    "status": "published",
+    "added_at": "2026-12-07T08:35:12.191Z",
+    "modified_at": "2026-12-07T08:35:12.191Z"
+}

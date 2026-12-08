@@ -1,0 +1,21 @@
+{
+    "id": "779a7376-0aaf-4cc4-ac71-e8757a7afaac",
+    "name": "More Ownable Buildings - Rancho Bungalow 15",
+    "nexus_id": "40265",
+    "category": "location-overhaul",
+    "coordinates": [
+        178.77,
+        -1862.22,
+        -8.54
+    ],
+    "tags": [
+        "house"
+    ],
+    "authors": [
+        "XSteezusX"
+    ],
+    "description": "Rancho bungalow made enterable: working doors, lounge, kitchen, bedroom, walk-in shower.",
+    "status": "published",
+    "added_at": "2026-12-07T20:19:32.520Z",
+    "modified_at": "2026-12-07T20:19:32.520Z"
+}

@@ -1,0 +1,21 @@
+{
+    "id": "91646aa6-5f91-48c0-9a14-1757e70b320f",
+    "name": "More Ownable Buildings - West Wind Underground Parking",
+    "nexus_id": "40265",
+    "category": "location-overhaul",
+    "coordinates": [
+        -2527.8,
+        -2577.6,
+        16
+    ],
+    "tags": [
+        "infrastructure"
+    ],
+    "authors": [
+        "XSteezusX"
+    ],
+    "description": "Underground garage deck modelled on the garage under V's megabuilding, behind working gates on the service road.",
+    "status": "published",
+    "added_at": "2026-12-07T08:35:16.970Z",
+    "modified_at": "2026-12-07T08:35:16.970Z"
+}

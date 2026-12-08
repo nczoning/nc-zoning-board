@@ -1,0 +1,21 @@
+{
+    "id": "3a845ab2-6a6b-4f65-86fd-6d3f22a580b3",
+    "name": "PetroChem Building VIP Opened - Corpo Plaza Parking",
+    "nexus_id": "40264",
+    "category": "location-overhaul",
+    "coordinates": [
+        -1372.5,
+        -67.86,
+        11.15
+    ],
+    "tags": [
+        "infrastructure"
+    ],
+    "authors": [
+        "XSteezusX"
+    ],
+    "description": "Three-level parking garage in the mechanical floor under Corpo Plaza, with car lifts and a stair link to the plaza.",
+    "status": "published",
+    "added_at": "2026-12-07T08:35:30.501Z",
+    "modified_at": "2026-12-07T08:35:30.501Z"
+}

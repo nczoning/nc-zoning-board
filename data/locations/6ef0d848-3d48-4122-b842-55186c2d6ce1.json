@@ -1,0 +1,20 @@
+{
+    "id": "6ef0d848-3d48-4122-b842-55186c2d6ce1",
+    "name": "Coronado Dam Overlook Cleanup",
+    "nexus_id": "35288",
+    "category": "location-overhaul",
+    "coordinates": [
+        368.2604,
+        -2393.7686,
+        182.0734
+    ],
+    "yaw": -23.1565,
+    "tags": [],
+    "authors": [
+        "CreepyStoner"
+    ],
+    "description": "Cleans up the trash, graffiti, and filth around the Coronado Dam Overlook area where El Capitán hangs out. Also adds a couple more trash cans, an additional viewfinder near Reyes, and switches out the dried out palm trees for more lively ones.",
+    "status": "published",
+    "added_at": "2026-12-08T00:50:39.893Z",
+    "modified_at": "2026-12-08T00:50:39.893Z"
+}

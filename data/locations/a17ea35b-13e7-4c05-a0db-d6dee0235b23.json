@@ -1,0 +1,23 @@
+{
+    "id": "a17ea35b-13e7-4c05-a0db-d6dee0235b23",
+    "name": "Judys Cleaned Up Lakeside Cabin",
+    "nexus_id": "22030",
+    "category": "location-overhaul",
+    "coordinates": [
+        1102.285,
+        -3489.335,
+        180.161
+    ],
+    "yaw": -51.3486,
+    "tags": [
+        "entropism",
+        "house"
+    ],
+    "authors": [
+        "hollybillie"
+    ],
+    "description": "Judy and Val decided to clean up the cabin",
+    "status": "published",
+    "added_at": "2026-12-07T11:12:04.657Z",
+    "modified_at": "2026-12-07T11:12:04.657Z"
+}

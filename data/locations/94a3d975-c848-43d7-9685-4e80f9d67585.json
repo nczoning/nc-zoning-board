@@ -1,0 +1,21 @@
+{
+    "id": "94a3d975-c848-43d7-9685-4e80f9d67585",
+    "name": "More Ownable Buildings - Ranch House 06",
+    "nexus_id": "40265",
+    "category": "location-overhaul",
+    "coordinates": [
+        199.95,
+        -1580.23,
+        10.57
+    ],
+    "tags": [
+        "house"
+    ],
+    "authors": [
+        "XSteezusX"
+    ],
+    "description": "Two-floor ranch house made enterable: working doors and garage, loft bedroom, walk-in shower.",
+    "status": "published",
+    "added_at": "2026-12-07T09:37:49.427Z",
+    "modified_at": "2026-12-07T09:37:49.427Z"
+}
