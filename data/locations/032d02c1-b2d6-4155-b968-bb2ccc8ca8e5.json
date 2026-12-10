@@ -1,0 +1,26 @@
+{
+    "id": "032d02c1-b2d6-4155-b968-bb2ccc8ca8e5",
+    "name": "City of Twilight - New Location",
+    "nexus_id": "40613",
+    "category": "new-location",
+    "coordinates": [
+        -4112.689,
+        2161.9561,
+        16.7407
+    ],
+    "yaw": -102.7504,
+    "tags": [
+        "apartment",
+        "entertainment",
+        "house",
+        "infrastructure",
+        "shop"
+    ],
+    "authors": [
+        "B1W"
+    ],
+    "description": "This mod adds a small neon island city offshore of Night City",
+    "status": "published",
+    "added_at": "2026-12-09T19:38:04.247Z",
+    "modified_at": "2026-12-09T19:38:04.247Z"
+}

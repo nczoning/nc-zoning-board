@@ -5759,6 +5759,25 @@
         "modified_at": "2026-12-06T19:53:20.208Z"
     },
     {
+        "nexus_id": "40613",
+        "display_name": null,
+        "category": "new-location",
+        "authors": [
+            "B1W"
+        ],
+        "credits": null,
+        "description": "This mod adds a small neon island city offshore of Night City",
+        "tags": [
+            "apartment",
+            "entertainment",
+            "house",
+            "infrastructure",
+            "shop"
+        ],
+        "added_at": "2026-12-09T19:38:04.247Z",
+        "modified_at": "2026-12-09T19:38:04.247Z"
+    },
+    {
         "nexus_id": "40621",
         "display_name": null,
         "category": "new-location",
