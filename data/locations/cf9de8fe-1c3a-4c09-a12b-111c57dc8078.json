@@ -1,0 +1,21 @@
+{
+    "id": "cf9de8fe-1c3a-4c09-a12b-111c57dc8078",
+    "name": "Night City Grow Op - Lock-up - Dogtown Container 209",
+    "nexus_id": "41395",
+    "category": "location-overhaul",
+    "coordinates": [
+        -2445.97,
+        -2794.83,
+        38.91
+    ],
+    "tags": [
+        "infrastructure"
+    ],
+    "authors": [
+        "XSteezusX"
+    ],
+    "description": "Buyable weed lock-up in a Dogtown shipping container (needs Phantom Liberty): stash, grow benches, working drying lines and a bagging table.",
+    "status": "published",
+    "added_at": "2026-12-15T08:00:08.004Z",
+    "modified_at": "2026-12-15T08:00:08.004Z"
+}

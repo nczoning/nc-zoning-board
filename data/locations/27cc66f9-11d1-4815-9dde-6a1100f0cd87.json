@@ -1,0 +1,25 @@
+{
+    "id": "27cc66f9-11d1-4815-9dde-6a1100f0cd87",
+    "name": "Glenview Lofts Market Hall",
+    "nexus_id": "41276",
+    "category": "location-overhaul",
+    "coordinates": [
+        -1525.6217,
+        -989.5054,
+        9.1054
+    ],
+    "yaw": 1.5581,
+    "tags": [
+        "apartment",
+        "entertainment",
+        "house",
+        "shop"
+    ],
+    "authors": [
+        "Cyb3rPho3nix"
+    ],
+    "description": "Explore two floors of cafés, restaurants, shops, and an upstairs bar in the redesigned Glenview Lofts lobby.",
+    "status": "published",
+    "added_at": "2026-12-14T22:21:24.733Z",
+    "modified_at": "2026-12-14T22:21:24.733Z"
+}

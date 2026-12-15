@@ -1,0 +1,21 @@
+{
+    "id": "c9a05aef-4784-4aa6-b891-73e6d463541e",
+    "name": "Night City Grow Op - CHILLAX Hydro - Glen North",
+    "nexus_id": "41395",
+    "category": "location-overhaul",
+    "coordinates": [
+        -1568.39,
+        -582.94,
+        6.91
+    ],
+    "tags": [
+        "shop"
+    ],
+    "authors": [
+        "XSteezusX"
+    ],
+    "description": "CHILLAX Hydro dispensary made enterable (two entrances): shop with a clerk selling grow gear and seeds, purple full-spectrum grow room (+30% growth), drying room with working drying lines, and a bagging table to package dried buds.",
+    "status": "published",
+    "added_at": "2026-12-15T08:00:36.543Z",
+    "modified_at": "2026-12-15T08:00:36.543Z"
+}

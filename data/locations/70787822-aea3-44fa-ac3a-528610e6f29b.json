@@ -1,0 +1,21 @@
+{
+    "id": "70787822-aea3-44fa-ac3a-528610e6f29b",
+    "name": "Night City Grow Op - CHILLAX Hydro - Glen Main",
+    "nexus_id": "41395",
+    "category": "location-overhaul",
+    "coordinates": [
+        -1265.25,
+        -703.82,
+        8.2
+    ],
+    "tags": [
+        "shop"
+    ],
+    "authors": [
+        "XSteezusX"
+    ],
+    "description": "CHILLAX Hydro dispensary made enterable: shop with a clerk selling grow gear and seeds, purple full-spectrum grow room (+30% growth), drying room with working drying lines, and a bagging table to package dried buds.",
+    "status": "published",
+    "added_at": "2026-12-15T08:00:36.543Z",
+    "modified_at": "2026-12-15T08:00:36.543Z"
+}

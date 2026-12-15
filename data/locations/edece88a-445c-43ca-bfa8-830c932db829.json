@@ -1,0 +1,21 @@
+{
+    "id": "edece88a-445c-43ca-bfa8-830c932db829",
+    "name": "Night City Grow Op - Lock-up - Glen Garage Lock-up",
+    "nexus_id": "41395",
+    "category": "location-overhaul",
+    "coordinates": [
+        -1982.13,
+        -1323.95,
+        14.5
+    ],
+    "tags": [
+        "infrastructure"
+    ],
+    "authors": [
+        "XSteezusX"
+    ],
+    "description": "Buyable weed lock-up behind a real door: stash, grow benches, working drying lines and a bagging table. State of the art or standard tier, bought with eddies. Drive-in garage where the building has a roll-up door.",
+    "status": "published",
+    "added_at": "2026-12-15T08:00:08.004Z",
+    "modified_at": "2026-12-15T08:00:08.004Z"
+}

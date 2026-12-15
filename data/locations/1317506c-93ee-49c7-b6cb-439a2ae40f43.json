@@ -1,0 +1,23 @@
+{
+    "id": "1317506c-93ee-49c7-b6cb-439a2ae40f43",
+    "name": "H10 Apartment Recolours",
+    "nexus_id": "41167",
+    "category": "location-overhaul",
+    "coordinates": [
+        -1388.2058,
+        1271.0664,
+        123.0751
+    ],
+    "yaw": -94.3002,
+    "tags": [
+        "apartment",
+        "house"
+    ],
+    "authors": [
+        "evafan84"
+    ],
+    "description": "Switch between 9 preset colour schemes for the Megabuilding H10 apartment. With toggles for additional elements for turning some decor elements on and off.",
+    "status": "published",
+    "added_at": "2026-12-14T22:20:47.242Z",
+    "modified_at": "2026-12-14T22:20:47.242Z"
+}

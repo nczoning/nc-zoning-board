@@ -5796,6 +5796,55 @@
         "modified_at": "2026-12-06T21:26:51.413Z"
     },
     {
+        "nexus_id": "41167",
+        "display_name": null,
+        "category": "location-overhaul",
+        "authors": [
+            "evafan84"
+        ],
+        "credits": null,
+        "description": "Switch between 9 preset colour schemes for the Megabuilding H10 apartment. With toggles for additional elements for turning some decor elements on and off.",
+        "tags": [
+            "apartment",
+            "house"
+        ],
+        "added_at": "2026-12-14T22:20:47.242Z",
+        "modified_at": "2026-12-14T22:20:47.242Z"
+    },
+    {
+        "nexus_id": "41276",
+        "display_name": null,
+        "category": "location-overhaul",
+        "authors": [
+            "Cyb3rPho3nix"
+        ],
+        "credits": null,
+        "description": "Explore two floors of cafés, restaurants, shops, and an upstairs bar in the redesigned Glenview Lofts lobby.",
+        "tags": [
+            "apartment",
+            "entertainment",
+            "house",
+            "shop"
+        ],
+        "added_at": "2026-12-14T22:21:24.733Z",
+        "modified_at": "2026-12-14T22:21:24.733Z"
+    },
+    {
+        "nexus_id": "41395",
+        "display_name": null,
+        "category": "location-overhaul",
+        "authors": [
+            "XSteezusX"
+        ],
+        "credits": null,
+        "description": "Buyable weed lock-up behind a real door: stash, grow benches, working drying lines and a bagging table. State of the art or standard tier, bought with eddies. Drive-in garage where the building has a roll-up door.",
+        "tags": [
+            "infrastructure"
+        ],
+        "added_at": "2026-12-15T08:00:08.004Z",
+        "modified_at": "2026-12-15T08:00:08.004Z"
+    },
+    {
         "nexus_id": "4371",
         "display_name": null,
         "category": "new-location",

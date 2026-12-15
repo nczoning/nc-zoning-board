@@ -1,0 +1,21 @@
+{
+    "id": "93241e56-0125-44a0-8603-a8f0da4883b6",
+    "name": "Night City Grow Op - Lock-up - Arroyo Shutter Warehouse",
+    "nexus_id": "41395",
+    "category": "location-overhaul",
+    "coordinates": [
+        79.67,
+        -1083.15,
+        8.89
+    ],
+    "tags": [
+        "infrastructure"
+    ],
+    "authors": [
+        "XSteezusX"
+    ],
+    "description": "Buyable weed lock-up behind a real door: stash, grow benches, working drying lines and a bagging table. State of the art or standard tier, bought with eddies. Drive-in garage where the building has a roll-up door.",
+    "status": "published",
+    "added_at": "2026-12-15T08:00:08.004Z",
+    "modified_at": "2026-12-15T08:00:08.004Z"
+}
