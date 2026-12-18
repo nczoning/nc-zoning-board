@@ -1,0 +1,22 @@
+{
+    "id": "e1c6ba1f-f963-4e3d-a857-96b72268c115",
+    "name": "Medical Center - Walk-In Interior",
+    "nexus_id": "41565",
+    "category": "location-overhaul",
+    "coordinates": [
+        -1337.1252,
+        1748.775,
+        18.43
+    ],
+    "yaw": -5.335,
+    "tags": [
+        "infrastructure"
+    ],
+    "authors": [
+        "nightcityriot"
+    ],
+    "description": "Enter the Medical Center in Little China. Walk into a full hospital right from the open doors: 21 rooms, 71 NPCs, 139 lootable items and 34 hackable items. Required by Join Trauma Team, which also opens the Trauma Team locker room and the elevator to the roof.",
+    "status": "published",
+    "added_at": "2026-12-17T21:27:02.170Z",
+    "modified_at": "2026-12-17T21:27:02.170Z"
+}
