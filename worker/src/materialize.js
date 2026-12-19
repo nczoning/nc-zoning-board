@@ -115,8 +115,8 @@ export function materializeFromD1({
   // pin; `draft` has never been published.
   const publishedRows = rows.filter((r) => r.status === 'published');
 
-  // Records whose Nexus mod has been confirmed deleted (`wastebinned` on
-  // consecutive sweeps; see nexus-status.js). Withheld HERE rather than by
+  // Records whose Nexus mod is confirmed deleted, or has been hidden for a week
+  // (see decideWithheld in nexus-status.js). Withheld HERE rather than by
   // writing `locations.status`, so the row keeps whatever the admin last set
   // and a reversal on Nexus restores the pin with nobody involved. Reported on
   // /v1/meta, because a record that is published and not served is otherwise a

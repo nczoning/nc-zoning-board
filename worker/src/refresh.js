@@ -17,7 +17,9 @@ import { fetchTaggedModNodes, modPageUrl } from './nexus.js';
 import { materializeFromD1, attachArchives } from './materialize.js';
 import { refreshNexusCache, refreshArchives, readNexusIndex } from './nexus-cache.js';
 import {
-  readModStatuses, readWithheld, WASTEBINNED, ABSENT, MAX_WITHHELD,
+  readModStatuses, readWithheld, WASTEBINNED, REMOVED, HIDDEN, NOT_PUBLISHED, ABSENT,
+  AUTOMATIC, MAX_WITHHELD,
+  HIDDEN_WITHHOLD_DAYS,
 } from './nexus-status.js';
 import {
   readLocationRows, readDismissedIds, readTags, readLocationTags,
@@ -158,25 +160,32 @@ const STATUS_STORY = {
     headline: 'deleted from Nexus',
     detail: 'Nexus reports this mod as deleted. Its pin has been WITHHELD from '
       + 'the map automatically, and the record itself is untouched: nothing has '
-      + 'edited the location, so nothing needs undoing if this turns out to be '
-      + 'wrong. Dismissing the flag in the dashboard puts the pin back.',
+      + 'edited the location, and the pin returns by itself if the mod does.',
   },
   [ABSENT]: {
     headline: 'no longer returned by Nexus',
     detail: 'Nexus has stopped answering about this mod at all, for a day of '
-      + 'consecutive sweeps. That is not the same as a deletion, which Nexus '
-      + 'states outright, so nothing has changed on the map. It usually means '
-      + 'the mod was purged rather than binned.',
+      + 'consecutive sweeps. It usually means the mod was purged. The pin is '
+      + `still on the map; after ${HIDDEN_WITHHOLD_DAYS} days of this it comes off by `
+      + 'itself, and it returns by itself if the mod does.',
+  },
+  [HIDDEN]: {
+    headline: 'hidden on Nexus',
+    detail: 'The pin is still on the map for now. If the mod stays hidden for '
+      + `${HIDDEN_WITHHOLD_DAYS} days the pin comes off by itself, and it returns by `
+      + 'itself when the mod does. Nothing to do, unless the reason on the mod '
+      + 'page names a successor mod: then point the record at that one.',
   },
   default: {
-    headline: 'hidden on Nexus',
-    detail: 'The pin is still on the map and nothing here will take it down. '
-      + 'Hidden covers an author mid-upload and a moderation hold equally, and '
-      + 'the API does not say which: only the reason the author left on the mod '
-      + 'page does. Read it, then either hide the record, point it at a '
-      + 'successor mod, or dismiss the flag and leave it up.',
+    headline: 'no longer published on Nexus',
+    detail: 'Nexus reports a status this registry does not recognise, so the '
+      + 'pin stays on the map until someone decides. Check the mod page, then '
+      + 'hide the record or point it at a successor mod.',
   },
 };
+
+STATUS_STORY[REMOVED] = { ...STATUS_STORY[WASTEBINNED], headline: 'removed from Nexus' };
+STATUS_STORY[NOT_PUBLISHED] = { ...STATUS_STORY[HIDDEN], headline: 'unpublished on Nexus' };
 
 const storyFor = (status) => STATUS_STORY[status] ?? STATUS_STORY.default;
 
@@ -186,17 +195,16 @@ const storyFor = (status) => STATUS_STORY[status] ?? STATUS_STORY.default;
  * Raised here rather than in the sweep for the reason every other alert is:
  * nexus-cache.js does D1 and Nexus, this file does the fan-out. The sweep hands
  * back the ids that crossed their threshold ON THIS TICK, so a mod alerts once
- * and then lives in the dashboard's review list until a person deals with it.
+ * and then lives in the dashboard's list until the mod returns.
  *
  * `alertedSinceUtcMidnight` is still checked on top of that. The stored
  * `flagged_at` already makes this once-per-run, but two overlapping cron runs
  * would each see the same crossing before either had written, and the alerts
  * table is the only thing that can see across them.
  *
- * Notifies. This is the archetype of an alert that needs a person: nothing here
- * can tell a deletion from a moderation hold from an author mid-upload, only
- * the reason on the mod page can, and until someone reads it the flag sits in
- * the dashboard unresolved.
+ * Log-only for a status the registry handles by itself, which is every one it
+ * knows. Notifies when nothing further will happen without a person: an
+ * unrecognised status, or a batch over the cap.
  *
  * Never throws: an alert about a deleted mod must not cost the dataset a cycle.
  */
@@ -216,9 +224,9 @@ async function alertModStatus(env, fetchImpl, flagged, nowMs) {
         return `${describeMod(row, id)}: ${storyFor(row?.status).headline}\n${modPageUrl(id)}`;
       }).join('\n\n')}\n\n`
         + `A batch this size is more likely a Nexus change than ${flagged.length} `
-        + `separate events, so no more than ${MAX_WITHHELD} pins are ever withheld `
-        + 'at once: past that the map is left exactly as it is and this alert is '
-        + 'the whole of the response. Check the dashboard.',
+        + `separate events. More than ${MAX_WITHHELD} mods going down on the `
+        + 'same sweep are never withheld automatically: the map is left as it is '
+        + 'and this alert is the whole of the response. Check the dashboard.',
       // The cap declining to act means the response IS this alert. Nothing else
       // happens until a person looks.
       notify: true,
@@ -244,9 +252,7 @@ async function alertModStatus(env, fetchImpl, flagged, nowMs) {
         + `${row?.first_seen_at ?? 'this sweep'} (${row?.streak ?? 1} consecutive sweeps).\n\n`
         + `${modPageUrl(id)}\n\n`
         + `Pins affected: ${describePins(row)}.\n\n${story.detail}`,
-      // Only the reason on the mod page distinguishes these three cases, and
-      // the flag stays open until someone reads it.
-      notify: true,
+      notify: !AUTOMATIC.has(row?.status),
     }, { fetchImpl, nowMs });
   }
 }
@@ -439,15 +445,15 @@ async function sourceAndBuild(env, fetchImpl, origin, { nexusNodes, nexusIndex }
   if (nexusIndex.size === 0) {
     throw new Error('nexus_cache is empty -- refusing to serve a dataset with no images');
   }
-  // Pins whose mod Nexus has confirmed deleted. Read here rather than inside
+  // Pins whose mod is deleted, or has been hidden too long. Read here rather than inside
   // the materializer, which is pure: it is handed the verdict, it does not go
   // and ask. `refused` is the cap having declined to act on an implausible
   // batch, which is a thing to say out loud rather than a quiet no-op.
   const { withhold, refused } = await readWithheld(env);
   if (refused) {
     console.warn(
-      `nexus_mod_status: ${refused} pins are flagged as deleted, above the cap of `
-      + `${MAX_WITHHELD}. Withholding none of them; the map is unchanged.`,
+      `nexus_mod_status: ${refused} mods went down together, above the cap of `
+      + `${MAX_WITHHELD}. Withholding none of those; their pins stay up.`,
     );
   }
 
@@ -460,7 +466,7 @@ async function sourceAndBuild(env, fetchImpl, origin, { nexusNodes, nexusIndex }
   });
   if (built.meta.withheld.length) {
     console.log(
-      `withheld ${built.meta.withheld.length} pin(s) whose mod is deleted on Nexus: `
+      `withheld ${built.meta.withheld.length} pin(s) whose mod is deleted or hidden on Nexus: `
       + built.meta.withheld.map((w) => `${w.id} (mod ${w.nexus_id})`).join(', '),
     );
   }
