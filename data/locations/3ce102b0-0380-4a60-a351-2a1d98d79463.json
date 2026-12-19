@@ -1,0 +1,23 @@
+{
+    "id": "3ce102b0-0380-4a60-a351-2a1d98d79463",
+    "name": "Badlands canyon stairs",
+    "nexus_id": "41633",
+    "category": "other",
+    "coordinates": [
+        5622.1328,
+        -534.3368,
+        161.4035
+    ],
+    "yaw": -2.341,
+    "tags": [
+        "infrastructure",
+        "nomad"
+    ],
+    "authors": [
+        "K4g3K1tsun3"
+    ],
+    "description": "A simple, lore-friendly world edit that adds a permanent set of industrial metal stairs leading down into the Badlands canyon, complete with integrated lighting for easy navigation day or night.",
+    "status": "published",
+    "added_at": "2026-12-19T09:00:02.873Z",
+    "modified_at": "2026-12-19T09:00:02.873Z"
+}

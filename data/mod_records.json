@@ -5860,6 +5860,38 @@
         "modified_at": "2026-12-17T21:27:02.170Z"
     },
     {
+        "nexus_id": "41594",
+        "display_name": null,
+        "category": "other",
+        "authors": [
+            "LordTrilobite"
+        ],
+        "credits": null,
+        "description": "Makes the school from that one creepy quest explorable.",
+        "tags": [
+            "infrastructure",
+            "quest"
+        ],
+        "added_at": "2026-12-18T23:04:50.638Z",
+        "modified_at": "2026-12-18T23:04:50.638Z"
+    },
+    {
+        "nexus_id": "41633",
+        "display_name": null,
+        "category": "other",
+        "authors": [
+            "K4g3K1tsun3"
+        ],
+        "credits": null,
+        "description": "A simple, lore-friendly world edit that adds a permanent set of industrial metal stairs leading down into the Badlands canyon, complete with integrated lighting for easy navigation day or night.",
+        "tags": [
+            "infrastructure",
+            "nomad"
+        ],
+        "added_at": "2026-12-19T09:00:02.873Z",
+        "modified_at": "2026-12-19T09:00:02.873Z"
+    },
+    {
         "nexus_id": "4371",
         "display_name": null,
         "category": "new-location",

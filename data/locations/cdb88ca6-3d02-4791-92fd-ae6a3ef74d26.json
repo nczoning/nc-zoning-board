@@ -1,0 +1,23 @@
+{
+    "id": "cdb88ca6-3d02-4791-92fd-ae6a3ef74d26",
+    "name": "Quest School Explorable",
+    "nexus_id": "41594",
+    "category": "other",
+    "coordinates": [
+        -1556.1772,
+        1247.6089,
+        19.0617
+    ],
+    "yaw": -55.3209,
+    "tags": [
+        "infrastructure",
+        "quest"
+    ],
+    "authors": [
+        "LordTrilobite"
+    ],
+    "description": "Makes the school from that one creepy quest explorable.",
+    "status": "published",
+    "added_at": "2026-12-18T23:04:50.638Z",
+    "modified_at": "2026-12-18T23:04:50.638Z"
+}
