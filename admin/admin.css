@@ -1390,13 +1390,31 @@ button.breakdown-row:hover .k { color: var(--secondary); }
     gap: var(--space-xs);
 }
 
-/* "Pin withheld" sits in the card head, where .chip's uppercase label reads as
-   a state rather than as another filter. Amber, not cyan: it is the one thing
-   in this panel that has already changed what visitors see. */
-#overview-mod-status .alert-head .chip {
-    border-color: var(--tertiary);
-    background: transparent;
-    color: var(--tertiary);
+/* Mods the Worker handles by itself: one line each, columns shared across rows. */
+#overview-mod-status summary { cursor: pointer; font-size: var(--fs-ui); }
+.mod-gone {
+    display: grid;
+    grid-template-columns: minmax(0, max-content) repeat(3, max-content);
+    gap: var(--space-2xs) var(--space-md);
+    margin: var(--space-xs) 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--fs-ui);
+}
+.mod-gone li { display: contents; }
+.mod-gone-pin {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.mod-gone-pin:hover { color: var(--secondary); text-decoration: underline; }
+@media (max-width: 40rem) {
+    .mod-gone li { display: flex; flex-wrap: wrap; gap: 0 var(--space-sm); }
+    .mod-gone { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* The diff renders field names and enum values in English, so it is prose and
