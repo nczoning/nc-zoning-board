@@ -151,9 +151,14 @@ The 3D scene ships on `main`. These are the other five files:
 - **The registry is not in git.** `data/locations/*.json`, `mods.json` and `build_mods.js` were deleted at Phase 6. The backup is the nightly export to the `data-snapshots` branch, plus D1 Time Travel's 30 days.
 - A frozen copy of 297 records lives at `worker/test/fixtures/locations-corpus.json`. It is a **test fixture**, not a backup: it does not track the registry and is not restored from.
 - **A pin whose mod stops being published on Nexus is acted on by status, not by absence.** `modsByUid` returns deleted and hidden mods like any other node, carrying a `status`; only the tag-search query filters. `nexus_mod_status` records how many consecutive sweeps have seen each non-published status (#900).
-  - `wastebinned` (deleted), confirmed over 3 sweeps: the pin is **withheld from the built dataset**. `locations.status` is never written, so a reversal on Nexus restores the pin with nobody involved, and no sweep may withhold more than 5 pins at once.
-  - `hidden`, confirmed over 3 sweeps: **review list only**. It covers an author mid-upload and a moderation hold equally and the API will not say which, so a person reads the reason on the mod page and decides.
-  - absent from the response, 6 sweeps and 24 hours: review list only. The weakest signal, because a failed `modsByUid` chunk manufactures it.
+  - `wastebinned` (deleted) or `removed`, confirmed over 3 sweeps: the pin is **withheld from the built dataset**. `locations.status` is never written, so a reversal on Nexus restores the pin with nobody involved.
+  - `hidden` or `not_published`, confirmed over 3 sweeps: listed on the dashboard, pin still up. It covers an author mid-upload and a moderation hold equally and the API will not say which, so it waits a week.
+  - Either one for **7 days** (`HIDDEN_WITHHOLD_DAYS`): the pin is **withheld**, the same way as a deletion, and returns by itself when the mod is published again.
+  - If more than 5 mods go on the same sweep, none of them is withheld, and Discord is told. That is more likely a Nexus fault.
+  - Nobody has to act and there is no override. A flag could be dismissed to keep a pin up until this rule replaced it; the `dismissed_*` columns remain and nothing reads them.
+  - A confirmed run is not interrupted by the mod going missing from a response, or by `wastebinned` turning into `removed`.
+  - absent from the response: listed after 6 sweeps and 24 hours, withheld after the same 7 days. The weakest signal, because a failed `modsByUid` chunk manufactures it.
+  - any status not named here: listed, alerted to Discord, pin stays up.
   - Only a person writes `locations.status`. The dashboard's drift row subtracts the withheld pins, so a deliberate withdrawal is not reported as a fault.
   - **The up edge is reported too.** A mod returning to `published` clears its row and restores any withheld pin automatically, and raises a `recovery` alert. The alert exists for the asymmetric half: withholding reverses itself, but a record an admin hid by hand does not, and this is the only moment anyone is told it can be republished. A status that was never confirmed does not produce a recovery.
 

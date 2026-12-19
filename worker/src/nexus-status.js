@@ -17,21 +17,30 @@
  * the response cannot be told apart from a Nexus outage, and only persistence
  * can settle it. A `status` of `wastebinned` needs no such argument.
  *
- * ## Three states, three rules
+ * ## What each state does
  *
  * | status        | confirmed after | what it does                    |
  * |---------------|-----------------|---------------------------------|
  * | `wastebinned` | 3 sweeps        | pin withheld from the dataset   |
- * | `hidden`      | 3 sweeps        | review list only, map untouched |
- * | `absent`      | 6 sweeps + 24h  | review list only, map untouched |
+ * | `removed`     | 3 sweeps        | pin withheld from the dataset   |
+ * | `hidden`      | 3 sweeps        | review list, pin stays up       |
+ * | `hidden`      | 7 days          | pin withheld from the dataset   |
+ * | `not_published` | as `hidden`   | as `hidden`                     |
+ * | `absent`      | 6 sweeps + 24h  | review list, pin stays up       |
+ * | `absent`      | 7 days          | pin withheld from the dataset   |
  *
- * **`hidden` never changes what is served.** It covers an author mid-upload and
- * a DMCA investigation equally, and the API will not say which: `Mod` has no
+ * **`hidden` waits a week.** It covers an author mid-upload and a DMCA
+ * investigation equally, and the API will not say which: `Mod` has no
  * moderation field, `moderationWarnings` requires a login, and the mod page
- * refuses a machine. Only a person reading the author's stated reason can
- * decide, and the two decisions are opposite ones.
+ * refuses a machine. A week covers the first case without anyone having to
+ * tell them apart. `absent` waits the same week.
  *
- * **`wastebinned` does**, because deleted is deleted. It withholds the record
+ * **Nobody has to act, and nobody can override.** There was a "dismiss" that
+ * kept a pin up. It was permanent and shown nowhere, so dismissed pins led to
+ * dead pages for good. The pin follows Nexus. The `dismissed_*` columns remain
+ * in the table and nothing reads them.
+ *
+ * **`wastebinned` does not wait**, because deleted is deleted. Both withhold
  * at build time rather than writing `locations.status`: the row stays exactly
  * as the admin left it, and if Nexus ever says published again the pin returns
  * with nobody involved. Writing the column would need a human to undo.
@@ -47,11 +56,48 @@
 /** The one value that means "still on the site". Everything else is tracked. */
 export const PUBLISHED = 'published';
 
-/** Nexus's word for deleted. The only status allowed to change what is served. */
+/** Nexus's word for deleted. Withheld as soon as it is confirmed. */
 export const WASTEBINNED = 'wastebinned';
+
+/**
+ * Gone for good, like `wastebinned`: Nexus suffixes both names " - DELETED".
+ * Sampled 2026-12-20: of 2000 Cyberpunk mod ids, 238 were `removed`, 131
+ * `not_published`, 100 `wastebinned` and 89 `hidden`.
+ */
+export const REMOVED = 'removed';
+
+/** Taken back to unpublished by its author. No page for a visitor, as `hidden`. */
+export const NOT_PUBLISHED = 'not_published';
 
 /** Local marker for "not in the response at all". Never a value Nexus sends. */
 export const ABSENT = 'absent';
+
+/** Nexus's word for hidden, by the author or by staff. It does not say which. */
+export const HIDDEN = 'hidden';
+
+/**
+ * How long a mod must stay hidden, or missing, before its pin is withheld.
+ *
+ * Long enough for an author to finish an update. Past that the pin only leads
+ * visitors to a page they cannot open.
+ */
+export const HIDDEN_WITHHOLD_DAYS = 7;
+
+/** Statuses that withhold a pin as soon as they are confirmed. */
+const GONE = new Set([WASTEBINNED, REMOVED]);
+
+/** Reversible by the author, so these wait. */
+const UNLISTED = new Set([HIDDEN, NOT_PUBLISHED]);
+
+/** Statuses that withhold a pin once they have lasted HIDDEN_WITHHOLD_DAYS. */
+const WAITING = new Set([...UNLISTED, ABSENT]);
+
+/** Statuses the registry handles by itself. Any other needs a person. */
+export const AUTOMATIC = new Set([...GONE, ...WAITING]);
+
+const sameGroup = (a, b) => [GONE, UNLISTED].some((g) => g.has(a) && g.has(b));
+
+const HIDDEN_WITHHOLD_MS = HIDDEN_WITHHOLD_DAYS * 24 * 60 * 60 * 1000;
 
 /**
  * Sweeps a status must repeat before it is acted on.
@@ -85,7 +131,8 @@ export const SWEEP_MAX_RATIO = 0.25;
 
 /**
  * The second guard, and the one that protects the MAP rather than the alert:
- * no sweep may withhold more than this many pins.
+ * no single event may withhold more than this many mods' pins. See
+ * decideWithheld for what counts as one event.
  *
  * A status-driven mass withdrawal has no innocent explanation the way an absent
  * batch does, which is exactly why it should stop and ask instead of acting.
@@ -116,8 +163,7 @@ export const isPublished = (status) => status == null || String(status) === PUBL
 /** Every tracked row, keyed by nexus_id. One query, no bound parameters. */
 async function readRows(env) {
   const { results } = await env.DB.prepare(
-    `SELECT nexus_id, status, streak, first_seen_at, last_seen_at, flagged_at,
-            dismissed_by, dismissed_at
+    `SELECT nexus_id, status, streak, first_seen_at, last_seen_at, flagged_at
        FROM nexus_mod_status`,
   ).all();
   const map = new Map();
@@ -138,6 +184,56 @@ function crossesThreshold(row, nowMs) {
   const since = Date.parse(row.first_seen_at);
   if (!Number.isFinite(since)) return false;
   return nowMs - since >= ABSENT_MIN_AGE_MS;
+}
+
+/** Seen in this state across the whole wait. Measured between sweeps, not
+ *  against the clock, so a stalled cron cannot age a run nobody re-checked. */
+const waitedLongEnough = (r) => (
+  Date.parse(r.last_seen_at) - Date.parse(r.first_seen_at) >= HIDDEN_WITHHOLD_MS
+);
+
+/**
+ * Which mods' pins must not be served. Pure, and the only place this is
+ * decided: the build, the review list and the recovery report all ask here.
+ *
+ * Capped per event, because a mass withdrawal has no innocent explanation: past
+ * the cap that event withholds NOTHING, since a gutted map is worse than a
+ * stale pin. One event is the mods that went on the SAME
+ * sweep, deletions counted apart from the rest. Not a running total: these rows accumulate for as long as the mods
+ * stay gone, so a total would reach the cap in normal use and put every one of
+ * them back.
+ *
+ * @param {Iterable<object>} rows  nexus_mod_status rows
+ * @returns {{withhold:Set<string>, refused:Set<string>}}
+ */
+function decideWithheld(rows) {
+  const events = new Map();
+  for (const r of rows) {
+    if (!r.flagged_at || !AUTOMATIC.has(r.status)) continue;
+    const key = `${GONE.has(r.status)} ${r.first_seen_at}`;
+    if (!events.has(key)) events.set(key, []);
+    events.get(key).push(r);
+  }
+
+  const withhold = new Set();
+  const refused = new Set();
+  for (const event of events.values()) {
+    const target = event.length > MAX_WITHHELD ? refused : withhold;
+    for (const r of event) {
+      if (GONE.has(r.status) || waitedLongEnough(r)) target.add(String(r.nexus_id));
+    }
+  }
+  return { withhold, refused };
+}
+
+/**
+ * When a hidden or missing mod's pin is due to come down, or null when it is
+ * not going to: part of an event over the cap, or a status that does not wait.
+ */
+function withholdDue(row, refused) {
+  if (!WAITING.has(row.status) || refused.has(String(row.nexus_id))) return null;
+  const since = Date.parse(row.first_seen_at);
+  return Number.isFinite(since) ? new Date(since + HIDDEN_WITHHOLD_MS).toISOString() : null;
 }
 
 /**
@@ -165,6 +261,7 @@ export async function recordSweep(env, { unavailable = new Map(), considered = n
   const stamp = nowIso ?? new Date().toISOString();
   const nowMs = Date.parse(stamp);
   const existing = await readRows(env);
+  const { withhold: wasDown } = decideWithheld(existing.values());
 
   const upsert = env.DB.prepare(
     `INSERT INTO nexus_mod_status
@@ -185,11 +282,18 @@ export async function recordSweep(env, { unavailable = new Map(), considered = n
   for (const [rawId, status] of unavailable) {
     const id = String(rawId);
     const prev = existing.get(id);
-    // A different status is a different fact, so the run restarts. Carrying the
-    // clock from a `hidden` run into a `wastebinned` one would let a deletion
-    // act on a confirmation it never got, and withholding a pin is the one
-    // thing here a visitor can see.
-    const continues = prev?.status === status;
+    // Silence does not overrule something Nexus has said and we have confirmed.
+    // One dropped node would otherwise restart the wait and put a long-hidden
+    // mod's pin back for a week. The row is left exactly as it was.
+    if (status === ABSENT && prev?.flagged_at && prev.status !== ABSENT) continue;
+    // A different status is a different fact, so the run restarts: carrying a
+    // `hidden` clock into a deletion would withhold a pin on a confirmation it
+    // never got. Two exceptions, where the mod is as unreachable as it was:
+    // moving within a group (the bin being emptied turns `wastebinned` into
+    // `removed`), and any known status once the pin is already down.
+    const continues = Boolean(prev) && (prev.status === status
+      || sameGroup(prev.status, status)
+      || (wasDown.has(id) && AUTOMATIC.has(status)));
     const row = {
       status,
       streak: continues ? prev.streak + 1 : 1,
@@ -206,9 +310,7 @@ export async function recordSweep(env, { unavailable = new Map(), considered = n
   }
 
   // Every row this sweep did not name is deleted, whatever the reason, so an
-  // untracked mod costs no write at all in the steady state. A dismissal goes
-  // with the row, which is right: the admin dismissed a mod that was in
-  // trouble, and this one no longer is.
+  // untracked mod costs no write at all in the steady state.
   let cleared = 0;
   for (const id of existing.keys()) {
     if (unavailable.has(id)) continue;
@@ -256,9 +358,7 @@ export async function recordSweep(env, { unavailable = new Map(), considered = n
   const recovered = recovering.map((r) => ({
     nexus_id: String(r.nexus_id),
     was: r.status,
-    // Dismissed means the admin already put the pin back by hand, so there is
-    // nothing for this to restore.
-    wasWithheld: r.status === WASTEBINNED && !r.dismissed_at,
+    wasWithheld: wasDown.has(String(r.nexus_id)),
     locations: pins.get(String(r.nexus_id)) ?? [],
   }));
 
@@ -289,23 +389,14 @@ async function readPinsForTracked(env) {
 }
 
 /**
- * The nexus_ids whose pins the dataset must NOT be built from: confirmed
- * deleted, and not dismissed by an admin who decided otherwise.
- *
- * Capped. A status-driven mass withdrawal has no innocent explanation, so past
- * the cap this withholds NOTHING and reports the count instead: a gutted map is
- * a worse outcome than a stale pin, and both are worse than being told.
+ * The nexus_ids whose pins the dataset must NOT be built from, and how many
+ * more the cap declined to act on. See decideWithheld.
  *
  * @returns {Promise<{withhold:Set<string>, refused:number}>}
  */
 export async function readWithheld(env) {
-  const { results } = await env.DB.prepare(
-    `SELECT nexus_id FROM nexus_mod_status
-      WHERE status = ? AND flagged_at IS NOT NULL AND dismissed_at IS NULL`,
-  ).bind(WASTEBINNED).all();
-  const ids = (results ?? []).map((r) => String(r.nexus_id));
-  if (ids.length > MAX_WITHHELD) return { withhold: new Set(), refused: ids.length };
-  return { withhold: new Set(ids), refused: 0 };
+  const { withhold, refused } = decideWithheld((await readRows(env)).values());
+  return { withhold, refused: refused.size };
 }
 
 /**
@@ -322,7 +413,7 @@ export async function readWithheld(env) {
 export async function readModStatuses(env) {
   const { results } = await env.DB.prepare(
     `SELECT m.nexus_id, m.status, m.streak, m.first_seen_at, m.last_seen_at,
-            m.flagged_at, m.dismissed_by, m.dismissed_at, c.name AS mod_name
+            m.flagged_at, c.name AS mod_name
        FROM nexus_mod_status m
        LEFT JOIN nexus_cache c ON c.nexus_id = m.nexus_id
       ORDER BY m.first_seen_at`,
@@ -342,7 +433,7 @@ export async function readModStatuses(env) {
     byMod.get(key).push({ id: l.id, name: l.name, status: l.status });
   }
 
-  const { refused } = await readWithheld(env);
+  const { withhold, refused } = decideWithheld(rows);
 
   return rows.map((r) => ({
     nexus_id: String(r.nexus_id),
@@ -352,58 +443,15 @@ export async function readModStatuses(env) {
     first_seen_at: r.first_seen_at,
     last_seen_at: r.last_seen_at,
     flagged_at: r.flagged_at ?? null,
-    dismissed_by: r.dismissed_by ?? null,
-    dismissed_at: r.dismissed_at ?? null,
     // Says outright whether this pin is off the map, rather than leaving three
-    // consumers to re-derive it from status + flagged_at + dismissed_at and one
+    // consumers to re-derive it from status, flagged_at and the cap, and one
     // of them to get it wrong. False while the cap is refusing to act, which is
     // the honest answer: the pin IS still being served.
-    withheld: !refused && r.status === WASTEBINNED
-      && Boolean(r.flagged_at) && !r.dismissed_at,
+    withheld: withhold.has(String(r.nexus_id)),
+    withhold_due_at: withholdDue(r, refused),
     // A tracked mod with no locations is possible and is not an error: the pin
     // can be deleted between one sweep and the next, and the row survives until
     // that next sweep prunes it.
     locations: byMod.get(String(r.nexus_id)) ?? [],
   }));
-}
-
-/**
- * One tracked mod, or null. Used by the dismiss route so it can 404 rather than
- * report success for an id nothing is tracking.
- */
-export async function readModStatusOne(env, nexusId) {
-  const all = await readModStatuses(env);
-  return all.find((r) => r.nexus_id === String(nexusId)) ?? null;
-}
-
-/**
- * Dismiss a flagged mod, or undo that.
- *
- * Dismissing does NOT delete the row and does not reset the streak. The mod is
- * still in trouble; the admin has said they know. Deleting would hand the next
- * sweep a clean slate and re-flag it, which is the behaviour that teaches
- * people to ignore the panel.
- *
- * For a `wastebinned` mod it also PUTS THE PIN BACK, because withholding is
- * gated on the dismissal. That is the intended escape hatch: an admin who
- * thinks Nexus is wrong, or who wants the pin up while they point it at a
- * successor mod, needs a way to say so that is not editing the record into a
- * state they then have to remember to undo.
- *
- * Returns the updated record, or null when the id is not tracked.
- */
-export async function setDismissed(env, nexusId, { actor, dismissed = true, nowIso } = {}) {
-  const id = String(nexusId);
-  const existing = await readRows(env);
-  if (!existing.has(id)) return null;
-
-  const stamp = nowIso ?? new Date().toISOString();
-  await env.DB.prepare(
-    'UPDATE nexus_mod_status SET dismissed_by = ?, dismissed_at = ? WHERE nexus_id = ?',
-  ).bind(
-    dismissed ? (actor ?? null) : null,
-    dismissed ? stamp : null,
-    id,
-  ).run();
-  return readModStatusOne(env, id);
 }

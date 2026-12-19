@@ -89,13 +89,6 @@
     // consecutive sweeps have said so is a fact about a run of cron ticks, and
     // nothing in the browser can see it.
     nexusMods: [],
-    // Set when this page has done something that changes what the map serves
-    // and the rebuild is still in flight. Only the mod-status dismissal does:
-    // it is the one control here whose effect lands in KV a moment after the
-    // response comes back, so for that moment the registry and the origin
-    // disagree BY DESIGN. Without this the drift row calls that a fault and
-    // tells the reader to rebuild, which is exactly what is already happening.
-    awaitingRebuild: false,
     selectedLocation: null,   // id, or '' for a new record
     selectedTag: null,        // slug, or '' for a new tag
     selectedSubmission: null, // submission id
@@ -2684,7 +2677,7 @@
     // Two independent counts of the same thing. The pair is the point: what the
     // registry holds against what the public API hands the map. Renaming them
     // must not collapse them into one number.
-    // Published records whose Nexus mod is confirmed deleted are withheld from
+    // Published records whose Nexus mod is deleted or long hidden are withheld from
     // the dataset on purpose (#900), so they are NOT drift. Counted from the
     // pins the status list names, because a count would not survive a record
     // being deleted between the two reads. Without this the drift row reports a
@@ -2698,22 +2691,14 @@
     rows.push(kvRow('in the registry', String(records.length)));
     rows.push(kvRow('published in the registry', String(published.length)));
     if (withheldPins.size) {
-      rows.push(kvRow('withheld (mod deleted on Nexus)', String(withheldPins.size)));
+      rows.push(kvRow('withheld (mod deleted or hidden on Nexus)', String(withheldPins.size)));
     }
     const agrees = servedCount === expected;
-    if (agrees) state.awaitingRebuild = false;
 
     rows.push(kvRow('served to the map', servedCount === null ? 'unknown' : String(servedCount),
-      // Neutral, not red, while a rebuild this page started is still in flight:
-      // the number is correct for the moment, it is just about to change.
-      servedCount === null || (!agrees && state.awaitingRebuild) ? null : agrees ? 'ok' : 'bad'));
+      servedCount === null ? null : agrees ? 'ok' : 'bad'));
     if (servedCount !== null && !agrees) {
-      // A rebuild this page started is not drift, and must not be reported as
-      // one: telling the reader to do the thing already in progress is how a
-      // real drift alarm gets trained out of them.
-      rows.push(state.awaitingRebuild
-        ? kvRow('map', 'rebuilding after your change; this settles within a minute')
-        : kvRow('drift', `${expected - servedCount} record(s) not on the map. Rebuild.`, 'bad'));
+      rows.push(kvRow('drift', `${expected - servedCount} record(s) not on the map. Rebuild.`, 'bad'));
     }
     rows.push(kvRow('api host', API.replace('https://', ''), 'mono'));
 
@@ -2894,6 +2879,8 @@
    */
   const MOD_STATUS_LABEL = {
     wastebinned: 'Deleted',
+    removed: 'Removed',
+    not_published: 'Unpublished',
     hidden: 'Hidden',
     absent: 'No answer',
   };
@@ -3144,6 +3131,7 @@
       case 'candidate.restore':
         return ['put mod ', nexusLink(target), ' back in the candidates list'];
 
+      // Neither of these can happen any more; the log still holds old ones.
       // The dismissal means two different things depending on what Nexus said,
       // and the difference is whether a pin moved. Reading `after.status` rather
       // than assuming: the row records what the mod's state was at the time.
@@ -3546,19 +3534,33 @@
 
   // ------------------------------------ mods not published on Nexus --
 
-  const MOD_STATUS_NOTE = {
-    wastebinned: 'Nexus reports this mod as deleted, so its pin is off the map. '
-      + 'The record itself has not been edited. Dismiss to put the pin back.',
-    hidden: 'The pin is still up and nothing here will take it down. Hidden covers '
-      + 'an author mid-upload and a moderation hold equally, and only the reason on '
-      + 'the mod page says which.',
-    absent: 'Nexus has stopped answering about this mod at all, which is not the '
-      + 'same as reporting it deleted. The pin is still up.',
+  /** What each status that the Worker handles by itself is called mid-sentence. */
+  const MOD_GONE = {
+    wastebinned: 'deleted',
+    removed: 'removed',
+    hidden: 'hidden',
+    not_published: 'unpublished',
+    absent: 'missing',
   };
 
-  const modStatusNote = (s) => MOD_STATUS_NOTE[s]
-    ?? `Nexus reports this mod as "${s}", which this dashboard has not been taught. `
-      + 'The pin is still up.';
+  function modStatusNote(r) {
+    const gone = MOD_GONE[r.status];
+    if (!gone) {
+      return `Nexus reports this mod as "${r.status}", which this dashboard has not been taught. `
+        + 'The pin is still up, and stays up until someone hides the record.';
+    }
+    if (r.withheld) {
+      return `The mod is ${gone} on Nexus, so its pin is off the map. It returns by itself `
+        + 'if the mod does. The record itself has not been edited.';
+    }
+    if (r.withhold_due_at) {
+      return `The pin comes off the map on ${new Date(r.withhold_due_at).toLocaleDateString()} `
+        + `if the mod is still ${gone}.`;
+    }
+    // Over the Worker's cap, which reads as a Nexus fault.
+    return 'The pin is still up and stays up: too many mods went at once for this to be '
+      + 'automatic. Hide the record by hand if the mod is really gone.';
+  }
 
   /**
    * Pinned mods Nexus no longer calls published (#900).
@@ -3601,7 +3603,7 @@
   function modStatusEntry(r) {
     const days = daysSince(r.first_seen_at);
     // The stripe carries the difference the reader has to see first: a pin that
-    // is already down is a stronger statement than one that needs a decision.
+    // is already down is a stronger statement than one still waiting.
     const severity = r.withheld ? 'error' : 'warn';
     return h('div', { class: `alert-entry sev-${severity}` },
       h('div', { class: 'alert-head' },
@@ -3614,7 +3616,7 @@
         timeEl(r.first_seen_at)),
       h('p', {
         class: 'alert-body',
-        text: `${days} day${days === 1 ? '' : 's'}. ${modStatusNote(r.status)}`,
+        text: `${days} day${days === 1 ? '' : 's'}. ${modStatusNote(r)}`,
       }),
       h('div', { class: 'alert-foot' },
         // The pin, not the mod, is the thing that can be changed, so the buttons
@@ -3624,15 +3626,7 @@
           type: 'button',
           class: 'btn secondary',
           onclick: () => { switchTab('locations'); selectLocation(l.id); },
-        }, `Open ${l.name}`)),
-        h('button', {
-          type: 'button',
-          class: 'btn secondary',
-          title: r.withheld
-            ? 'Put the pin back and stop showing this. The mod stays flagged underneath.'
-            : 'Stop showing this. The mod stays flagged underneath, and the pin is untouched.',
-          onclick: (e) => dismissModStatus(r.nexus_id, e.currentTarget),
-        }, r.withheld ? 'Keep the pin' : 'Dismiss')));
+        }, `Open ${l.name}`))));
   }
 
   /**
@@ -3645,13 +3639,9 @@
     if (!box) return;
 
     const rows = state.nexusMods;
-    const open = rows.filter((r) => r.flagged_at && !r.dismissed_at);
-    const dismissed = rows.filter((r) => r.dismissed_at).length;
+    const open = rows.filter((r) => r.flagged_at);
     const watching = rows.filter((r) => !r.flagged_at).length;
-    const aside = [
-      watching ? `${watching} seen once, not confirmed` : null,
-      dismissed ? `${dismissed} dismissed` : null,
-    ].filter(Boolean).join(', ');
+    const aside = watching ? `${watching} not confirmed yet` : '';
 
     if (!open.length) {
       replace(box, h('p', {
@@ -3661,40 +3651,18 @@
       return;
     }
 
-    // Deleted first: those pins are already off the map, and the rest are
-    // asking for a decision that has not been made yet.
-    const RANK = { wastebinned: 0, hidden: 1, absent: 2 };
+    // Withheld first: those pins are already off the map, and the rest are
+    // still waiting.
+    const RANK = { wastebinned: 0, removed: 0, hidden: 1, not_published: 1, absent: 2 };
     const sorted = [...open].sort(
-      (a, b) => (RANK[a.status] ?? 9) - (RANK[b.status] ?? 9)
+      (a, b) => Number(b.withheld) - Number(a.withheld)
+        || (RANK[a.status] ?? 9) - (RANK[b.status] ?? 9)
         || String(a.first_seen_at).localeCompare(String(b.first_seen_at)),
     );
 
     replace(box,
       sorted.map(modStatusEntry),
       aside ? h('p', { class: 'muted', text: `Also tracked: ${aside}.` }) : null);
-  }
-
-  /**
-   * Dismiss one flag. The row and its count stay; the panel stops showing it.
-   * For a deleted mod it also puts the pin back, and the button says so.
-   */
-  async function dismissModStatus(nexusId, button) {
-    button.disabled = true;
-    const res = await api(`/admin/nexus-status/${encodeURIComponent(nexusId)}`, {
-      method: 'PATCH',
-      body: { dismissed: true },
-    });
-    if (!res.ok) {
-      button.disabled = false;
-      const [kind, message] = describeFailure(res);
-      return banner(kind, message);
-    }
-    clearBanner();
-    // The Worker rebuilds the dataset for this, in the background. Until that
-    // lands the origin still serves what it served a second ago; see the note
-    // on state.awaitingRebuild.
-    if (res.body?.mod?.status === 'wastebinned') state.awaitingRebuild = true;
-    return loadNexusStatus();
   }
 
   // -------------------------------------------------- narrow-screen nav --
