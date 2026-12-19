@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- A pin whose mod has been hidden on Nexus for 7 days comes off the map by itself, and returns when the mod does. The same goes for a mod that is unpublished or disappears from Nexus. A mod Nexus lists as removed is treated like a deleted one.
+- **Admin:** flags for mods gone from Nexus can no longer be dismissed. Pins dismissed before now follow the same rule as the rest.
+
+### Fixed
+
+- Switching to the 2D view while the 3D one is still loading no longer breaks the 3D view, or reports WebGPU as unsupported. Resizing the window in 2D no longer leaves the 3D view at the old size.
+- More than 5 mods deleted from Nexus over time no longer puts all of their pins back on the map.
+- A link to a pin opens it on a first visit. The request was dropped when the location data loaded before the 3D scene was ready.
+
 ## [2.15.0] - 2026-12-07
 
 ### Added

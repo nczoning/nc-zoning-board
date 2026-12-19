@@ -286,14 +286,45 @@ test('a hidden mod is alerted about and its pin stays up', async () => {
   await runRefresh(env, fakeFetch({ nexusStatus: { 99999: 'hidden' } }));
 
   const full = await env.DATASET.get(KEYS.full, 'json');
-  assert.ok(full.m2, 'hidden is a decision for a person, so the pin is still served');
+  assert.ok(full.m2, 'a recently hidden mod keeps its pin');
   const alerts = db.rows('SELECT * FROM alerts');
   assert.equal(alerts.length, 1);
   assert.match(alerts[0].title, /hidden on Nexus/);
-  assert.match(alerts[0].body, /reason the author left/,
-    'the alert has to send the reader to the only place the reason exists');
+  assert.match(alerts[0].body, /hidden for 7 days the pin comes off/);
+  assert.equal(alerts[0].notify, 0, 'the registry handles it, so Discord is not told');
   assert.match(alerts[0].body, /https:\/\/www\.nexusmods\.com\/cyberpunk2077\/mods\/99999/,
     'and it has to be one click away, or nobody makes the trip');
+});
+
+test('a status the registry does not know still goes to Discord', async () => {
+  const pin = { ...ROWS[0], id: 'm2', name: 'Odd Pin', nexus_id: '99999' };
+  const db = fakeD1({ rows: [...ROWS, pin] });
+  db._db.prepare(
+    `INSERT INTO nexus_mod_status (nexus_id, status, streak, first_seen_at, last_seen_at)
+     VALUES (?, ?, ?, ?, ?)`,
+  ).run('99999', 'under_moderation', 2, new Date(Date.now() - 900_000).toISOString(),
+    new Date(Date.now() - 300_000).toISOString());
+  const env = { DATASET: fakeKV(), DB: db, SITE_ORIGIN: 'https://x' };
+  await runRefresh(env, fakeFetch({ nexusStatus: { 99999: 'under_moderation' } }));
+  const alerts = db.rows('SELECT * FROM alerts');
+  assert.equal(alerts.length, 1);
+  assert.equal(alerts[0].notify, 1, 'nothing else will happen until a person looks');
+});
+
+test('a mod hidden for over a week is left out of the served dataset', async () => {
+  const hiddenPin = { ...ROWS[0], id: 'm2', name: 'Hidden Mod Pin', nexus_id: '99999' };
+  const db = fakeD1({ rows: [...ROWS, hiddenPin] });
+  const eightDaysAgo = new Date(Date.now() - 8 * 86_400_000).toISOString();
+  db._db.prepare(
+    `INSERT INTO nexus_mod_status (nexus_id, status, streak, first_seen_at, last_seen_at, flagged_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  ).run('99999', 'hidden', 2000, eightDaysAgo, new Date(Date.now() - 300_000).toISOString(), eightDaysAgo);
+
+  const env = { DATASET: fakeKV(), DB: db, SITE_ORIGIN: 'https://x' };
+  await runRefresh(env, fakeFetch({ nexusStatus: { 99999: 'hidden' } }));
+  const full = await env.DATASET.get(KEYS.full, 'json');
+  assert.equal(full.m2, undefined);
+  assert.equal(Object.keys(full).length, ROWS.length, 'and every other pin is still served');
 });
 
 test('a mod coming back raises a recovery alert and restores its pin', async () => {

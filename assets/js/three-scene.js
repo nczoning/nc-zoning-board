@@ -593,9 +593,17 @@ const ThreeScene = (() => {
 
   // ── Scene init ─────────────────────────────────────────────────────────
 
-  async function init(containerId) {
-    if (initialized) return;
+  // One promise for every caller. A second call while the first is still
+  // negotiating the renderer has to wait for it: answering early made app.js
+  // read isWebGPUActive() too soon and report WebGPU as unsupported.
+  let _initPromise = null;
+  function init(containerId) {
     initialized = true;
+    _initPromise ??= initScene(containerId);
+    return _initPromise;
+  }
+
+  async function initScene(containerId) {
 
     // Diagnostic gate (?webgpuprobe). Captures the *real* WebGPU
     // adapter/device negotiation BEFORE Three.js swallows it into a single
@@ -739,7 +747,13 @@ const ThreeScene = (() => {
     // "Renderer DPR" line shows the capped value; "Display ... DPR" still shows
     // the raw window.devicePixelRatio, so the two diverge for capped users.
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, NCZ.MAX_DEVICE_PIXEL_RATIO));
-    renderer.setSize(container.clientWidth, container.clientHeight, false);
+    // The user can have switched to SAT while the renderer initialised, and a
+    // hidden container measures 0x0, which WebGPU refuses. Its parent is the
+    // same size and still laid out.
+    const sizeEl = container.clientWidth ? container : container.parentElement;
+    const viewW = sizeEl.clientWidth, viewH = sizeEl.clientHeight;
+    renderer.setSize(viewW, viewH, false);
+    _lastBufferW = viewW; _lastBufferH = viewH;
     renderer.shadowMap.enabled = true;
     // PCFShadowMap: r186 removed PCFSoftShadowMap under WebGPURenderer and
     // made PCFShadowMap soft (upstream #33987). SHADOW_RADIUS still sets the
@@ -773,7 +787,7 @@ const ThreeScene = (() => {
     // CET / world units (see SCHEMA_CAMERA_* in constants.js; values mirror
     // WorldMap.TopDownCameraSettingsDefault in TweakDB). Z = -WORLD_CY because
     // GLB_Z = -CET_Y.
-    const aspect = container.clientWidth / container.clientHeight;
+    const aspect = viewW / viewH;
     camera = new THREE.PerspectiveCamera(
       NCZ.SCHEMA_CAMERA_FOV, aspect, NCZ.SCHEMA_CAMERA_NEAR, NCZ.SCHEMA_CAMERA_FAR,
     );
@@ -1460,6 +1474,8 @@ const ThreeScene = (() => {
           }
           hideLoading();
           playIntro();
+          // After playIntro, which resets the camera: a ?mod= focus flies from there.
+          NCZ.ThreeMarkers?.sceneReady?.();
         });
 
     } catch (err) {
@@ -2686,6 +2702,9 @@ const ThreeScene = (() => {
   // (e.g. from a still-running colour tween) doesn't mark the schema path dirty.
   function startRenderLoop() {
     _suppressed = false;
+    // onResize() ignores a hidden container, so a window resized in SAT, or a
+    // scene built there, is only measured here.
+    onResize();
     // The showcase flyover fits the shadow camera, the cull-frustum uniforms,
     // and the metro LOD pseudo-zoom to its own PerspectiveCamera (renderFrame
     // below). When it hands control back, snap all three back to the schema

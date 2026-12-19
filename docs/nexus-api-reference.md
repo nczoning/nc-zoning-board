@@ -54,6 +54,8 @@ Measured against the live API on 2026-08-02. A deleted or hidden mod comes back 
 | `published` | On the site | The normal case |
 | `hidden` | Not visible to visitors. Author-hidden **or** staff-hidden, and the API does not distinguish them | Only the reason on the mod page says which |
 | `wastebinned` | Deleted | Mod 17513 (Starfield) is a live example; its `name` also carries " - DELETED" |
+| `removed` | Gone for good. The most common of these | Sampled 2026-12-20, 238 of 2000 Cyberpunk ids. Names usually carry " - DELETED" too |
+| `not_published` | Unpublished, no public page | Same sample, 131 of 2000 |
 
 `status` is a `String`, not an enum, so the values above are observed rather than exhaustive. Treat anything that is not `published` as not-published, and treat **null as published**: a missing field must never be read as evidence.
 

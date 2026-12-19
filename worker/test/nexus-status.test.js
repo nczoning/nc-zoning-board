@@ -4,9 +4,9 @@ import { sqliteD1 } from '../test-support/d1-sqlite.mjs';
 import { refreshNexusCache } from '../src/nexus-cache.js';
 import { materializeFromD1 } from '../src/materialize.js';
 import {
-  sweepLooksUnreliable, isPublished, readModStatuses, readWithheld, setDismissed, recordSweep,
+  sweepLooksUnreliable, isPublished, readModStatuses, readWithheld, recordSweep,
   CONFIRM_SWEEPS, ABSENT_STREAK, SWEEP_MIN_SUSPECT, MAX_WITHHELD,
-  WASTEBINNED, ABSENT,
+  WASTEBINNED, REMOVED, HIDDEN, NOT_PUBLISHED, ABSENT, HIDDEN_WITHHOLD_DAYS,
 } from '../src/nexus-status.js';
 
 // A pin whose mod is no longer published on Nexus (#900).
@@ -116,16 +116,136 @@ test('a hidden mod is flagged after three sweeps and the pin stays up', async ()
 
   const { withhold } = await readWithheld(env);
   assert.equal(withhold.size, 0,
-    'hidden covers an author mid-upload and a moderation hold, and the API will not say which');
+    'the wait gives an author time to finish an update, and an admin time to read the reason');
 });
 
-test('hidden never reaches the map, however long it lasts', async () => {
+const DAY = 24 * HOUR;
+const WAIT = HIDDEN_WITHHOLD_DAYS * DAY;
+/** 200 hidden for the whole wait: one sweep a day, the last exactly on the line. */
+const hideForTheWait = (env, states = { ...ALL_OK, 200: HIDDEN }) => (
+  sweeps(env, { states, count: HIDDEN_WITHHOLD_DAYS + 1, gap: DAY })
+);
+
+test('a mod hidden for the whole wait has its pin withheld, and not a sweep sooner', async () => {
   const env = envWith();
-  await sweeps(env, { states: { ...ALL_OK, 200: 'hidden' }, count: 20, gap: 6 * HOUR });
-  const { withhold } = await readWithheld(env);
-  assert.equal(withhold.size, 0, 'five days hidden is still a decision for a person');
+  await sweeps(env, { states: { ...ALL_OK, 200: HIDDEN }, count: HIDDEN_WITHHOLD_DAYS, gap: DAY });
+  await sweeps(env, { states: { ...ALL_OK, 200: HIDDEN }, count: 1, gap: 0, from: WAIT - 5 * MIN });
+  assert.equal((await readWithheld(env)).withhold.size, 0, 'five minutes short is still up');
+  const [waiting] = await readModStatuses(env);
+  assert.equal(waiting.withheld, false);
+  assert.equal(waiting.withhold_due_at, at(WAIT), 'the dashboard can say when it comes down');
+
+  await sweeps(env, { states: { ...ALL_OK, 200: HIDDEN }, count: 1, gap: 0, from: WAIT });
+  assert.deepEqual([...(await readWithheld(env)).withhold], ['200']);
+  assert.equal((await readModStatuses(env))[0].withheld, true);
   assert.equal(env.DB.one('SELECT status FROM locations WHERE id = ?', 'l2').status, 'published',
-    'and the record is never written either');
+    'the record is never written');
+});
+
+test('a withheld hidden mod comes back on its own, and the recovery says so', async () => {
+  const env = envWith();
+  await hideForTheWait(env);
+  const back = await sweeps(env, { states: ALL_OK, count: 1, gap: 0, from: WAIT + HOUR });
+  assert.equal(back.modStatus.recovered[0].wasWithheld, true);
+  assert.equal((await readWithheld(env)).withhold.size, 0);
+});
+
+test('a pin dismissed before dismissal was removed follows the same rule', async () => {
+  const env = envWith();
+  await hideForTheWait(env);
+  env.DB._db.prepare('UPDATE nexus_mod_status SET dismissed_by = ?, dismissed_at = ?').run('spuddeh', at(0));
+  assert.deepEqual([...(await readWithheld(env)).withhold], ['200']);
+});
+
+test('a status nobody has taught this registry never withholds a pin', async () => {
+  const env = envWith();
+  await hideForTheWait(env, { ...ALL_OK, 200: 'under_moderation' });
+  assert.equal((await readWithheld(env)).withhold.size, 0);
+});
+
+test('one missing answer does not put a long-hidden pin back', async () => {
+  const env = envWith();
+  await hideForTheWait(env);
+  await sweeps(env, { states: { 100: 'published' }, count: 1, gap: 0, from: WAIT + 5 * MIN });
+  assert.equal(one(env, '200').status, HIDDEN, 'silence does not overrule a confirmed status');
+  assert.equal((await readWithheld(env)).withhold.size, 1);
+});
+
+test('a withheld hidden mod that is then deleted never reappears in between', async () => {
+  const env = envWith();
+  await hideForTheWait(env);
+  const turn = await sweeps(env, {
+    states: { ...ALL_OK, 200: WASTEBINNED }, count: 1, gap: 0, from: WAIT + 5 * MIN,
+  });
+  assert.equal((await readWithheld(env)).withhold.size, 1);
+  assert.equal(one(env, '200').status, WASTEBINNED);
+  assert.deepEqual(turn.modStatus.flagged, [], 'nothing changed on the map, so nothing is announced');
+});
+
+test('hidden mods adding up over time do not trip the cap; a batch on one sweep does', async () => {
+  const pins = Array.from({ length: MAX_WITHHELD + 1 }, (_, i) => [`l${i}`, String(100 + i)]);
+  const ok = Object.fromEntries(pins.map(([, nx]) => [nx, 'published']));
+
+  const gradual = envWith(pins);
+  const states = { ...ok };
+  for (const [i, [, nx]] of pins.entries()) {
+    states[nx] = HIDDEN;
+    await sweeps(gradual, { states, count: 3, gap: 5 * MIN, from: i * DAY });
+  }
+  await sweeps(gradual, { states, count: 1, gap: 0, from: 3 * WAIT });
+  assert.equal((await readWithheld(gradual)).withhold.size, pins.length);
+
+  const batch = envWith(pins);
+  await hideForTheWait(batch, Object.fromEntries(pins.map(([, nx]) => [nx, HIDDEN])));
+  const { withhold, refused } = await readWithheld(batch);
+  assert.equal(withhold.size, 0);
+  assert.equal(refused, pins.length);
+});
+
+test('removed is withheld like deleted, and not_published waits like hidden', async () => {
+  const gone = envWith();
+  await sweeps(gone, { states: { ...ALL_OK, 200: REMOVED }, count: CONFIRM_SWEEPS, gap: 5 * MIN });
+  assert.deepEqual([...(await readWithheld(gone)).withhold], ['200']);
+
+  const pulled = envWith();
+  await sweeps(pulled, { states: { ...ALL_OK, 200: NOT_PUBLISHED }, count: CONFIRM_SWEEPS, gap: 5 * MIN });
+  assert.equal((await readWithheld(pulled)).withhold.size, 0);
+  assert.ok((await readModStatuses(pulled))[0].withhold_due_at);
+  await sweeps(pulled, { states: { ...ALL_OK, 200: NOT_PUBLISHED }, count: 1, gap: 0, from: WAIT });
+  assert.deepEqual([...(await readWithheld(pulled)).withhold], ['200']);
+});
+
+test('hidden turning into not_published does not restart the week', async () => {
+  const env = envWith();
+  await sweeps(env, { states: { ...ALL_OK, 200: HIDDEN }, count: 4, gap: DAY });
+  await sweeps(env, { states: { ...ALL_OK, 200: NOT_PUBLISHED }, count: 1, gap: 0, from: WAIT });
+  assert.equal((await readWithheld(env)).withhold.size, 1);
+});
+
+test('emptying the bin does not put a batch of deleted pins back', async () => {
+  const pins = Array.from({ length: MAX_WITHHELD + 1 }, (_, i) => [`l${i}`, String(100 + i)]);
+  const env = envWith(pins);
+  const states = Object.fromEntries(pins.map(([, nx]) => [nx, 'published']));
+  for (const [i, [, nx]] of pins.entries()) {
+    states[nx] = WASTEBINNED;
+    await sweeps(env, { states, count: 3, gap: 5 * MIN, from: i * DAY });
+  }
+  const purged = Object.fromEntries(pins.map(([, nx]) => [nx, REMOVED]));
+  await sweeps(env, { states: purged, count: 1, gap: 0, from: WAIT });
+  assert.equal((await readWithheld(env)).withhold.size, pins.length,
+    'all six change status on one sweep, but none of them went on that sweep');
+});
+
+test('deletions adding up over time do not trip the cap either', async () => {
+  const pins = Array.from({ length: MAX_WITHHELD + 1 }, (_, i) => [`l${i}`, String(100 + i)]);
+  const env = envWith(pins);
+  const states = Object.fromEntries(pins.map(([, nx]) => [nx, 'published']));
+  for (const [i, [, nx]] of pins.entries()) {
+    states[nx] = WASTEBINNED;
+    await sweeps(env, { states, count: 3, gap: 5 * MIN, from: i * DAY });
+  }
+  assert.equal((await readWithheld(env)).withhold.size, pins.length,
+    'a sixth deletion years later must not put the first five back');
 });
 
 // ------------------------------------------------------------- wastebinned ---
@@ -185,7 +305,7 @@ test('a mod returning to published is reported, with the pins it affects', async
   assert.equal(back.modStatus.recovered.length, 1);
   assert.equal(back.modStatus.recovered[0].nexus_id, '200');
   assert.equal(back.modStatus.recovered[0].was, 'hidden');
-  assert.equal(back.modStatus.recovered[0].wasWithheld, false, 'hidden never withheld it');
+  assert.equal(back.modStatus.recovered[0].wasWithheld, false, 'the wait had not run out');
   assert.deepEqual(back.modStatus.recovered[0].locations.map((l) => l.name), ['Loc l2'],
     'captured before the row is deleted, or there is nothing left to name');
 });
@@ -198,16 +318,6 @@ test('a deleted mod returning says its pin was withheld', async () => {
   const back = await sweeps(env, { states: ALL_OK, count: 1, gap: 5 * MIN, from: HOUR });
   assert.equal(back.modStatus.recovered[0].wasWithheld, true);
   assert.equal((await readWithheld(env)).withhold.size, 0, 'and it is already restored');
-});
-
-test('a mod that was dismissed reports no withholding to undo', async () => {
-  const env = envWith();
-  await sweeps(env, { states: { ...ALL_OK, 200: WASTEBINNED }, count: CONFIRM_SWEEPS, gap: 5 * MIN });
-  await setDismissed(env, '200', { actor: 'spuddeh', nowIso: at(HOUR) });
-
-  const back = await sweeps(env, { states: ALL_OK, count: 1, gap: 5 * MIN, from: 2 * HOUR });
-  assert.equal(back.modStatus.recovered[0].wasWithheld, false,
-    'the admin already put the pin back by hand; there is nothing to restore');
 });
 
 // Both of these fired in production on 2026-08-02, the first time an admin dealt
@@ -334,7 +444,10 @@ test('an absent mod needs a day of sweeps, not three', async () => {
   const env2 = envWith();
   await sweeps(env2, { states: { 100: 'published' }, count: ABSENT_STREAK, gap: 5 * HOUR });
   assert.ok(one(env2, '200').flagged_at, 'a day of consecutive silence is');
-  assert.equal((await readWithheld(env2)).withhold.size, 0, 'and it still does not touch the map');
+  assert.equal((await readWithheld(env2)).withhold.size, 0, 'but the pin gets the same wait as a hidden one');
+
+  await sweeps(env2, { states: { 100: 'published' }, count: 1, gap: 0, from: WAIT });
+  assert.deepEqual([...(await readWithheld(env2)).withhold], ['200'], 'then it comes down too');
 });
 
 test('two sweeps a day apart are not an absence verdict', async () => {
@@ -415,49 +528,7 @@ test('the review list says outright whether the pin is down', async () => {
   const env2 = envWith();
   await sweeps(env2, { states: { ...ALL_OK, 200: 'hidden' }, count: CONFIRM_SWEEPS, gap: 5 * MIN });
   const up = (await readModStatuses(env2)).find((r) => r.nexus_id === '200');
-  assert.equal(up.withheld, false, 'hidden is flagged, and flagged is not withheld');
-});
-
-// -------------------------------------------------------------- dismissal ---
-
-test('dismissing a deleted mod puts its pin back', async () => {
-  const env = envWith();
-  await sweeps(env, { states: { ...ALL_OK, 200: WASTEBINNED }, count: CONFIRM_SWEEPS, gap: 5 * MIN });
-  assert.equal((await readWithheld(env)).withhold.size, 1, 'precondition: the pin is down');
-
-  const after = await setDismissed(env, '200', { actor: 'spuddeh', nowIso: at(HOUR) });
-  assert.equal(after.dismissed_by, 'spuddeh');
-  assert.equal(after.withheld, false);
-  assert.equal((await readWithheld(env)).withhold.size, 0,
-    'the escape hatch for an admin who thinks Nexus is wrong, or wants the pin up while redirecting it');
-});
-
-test('dismissing survives later sweeps and does not stop the count', async () => {
-  const env = envWith();
-  await sweeps(env, { states: { ...ALL_OK, 200: WASTEBINNED }, count: CONFIRM_SWEEPS, gap: 5 * MIN });
-  await setDismissed(env, '200', { actor: 'spuddeh', nowIso: at(HOUR) });
-
-  await sweeps(env, { states: { ...ALL_OK, 200: WASTEBINNED }, count: 1, gap: 5 * MIN, from: 2 * HOUR });
-  const row = one(env, '200');
-  assert.equal(row.dismissed_by, 'spuddeh', 'the sweep must not clear a decision a person made');
-  assert.equal(row.streak, CONFIRM_SWEEPS + 1, 'and the count keeps running underneath it');
-  assert.equal((await readWithheld(env)).withhold.size, 0, 'the pin stays up');
-});
-
-test('dismissing an untracked mod is a miss, not a silent success', async () => {
-  const env = envWith();
-  assert.equal(await setDismissed(env, '999', { actor: 'spuddeh' }), null);
-});
-
-test('undismissing takes the pin down again', async () => {
-  const env = envWith();
-  await sweeps(env, { states: { ...ALL_OK, 200: WASTEBINNED }, count: CONFIRM_SWEEPS, gap: 5 * MIN });
-  await setDismissed(env, '200', { actor: 'spuddeh', nowIso: at(HOUR) });
-
-  const back = await setDismissed(env, '200', { actor: 'spuddeh', dismissed: false });
-  assert.equal(back.dismissed_at, null);
-  assert.equal(back.withheld, true);
-  assert.deepEqual([...(await readWithheld(env)).withhold], ['200']);
+  assert.equal(up.withheld, false, 'flagged is not withheld until the wait is over');
 });
 
 // -------------------------------------------------------------- the cache ---

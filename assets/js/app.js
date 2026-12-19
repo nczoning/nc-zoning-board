@@ -1403,6 +1403,9 @@ async function initMap() {
           // back to WebGL2 (buildings can't run there). Don't show a broken
           // 3D scene: drop the user onto the 2D Leaflet map instead.
           if (NCZ.ThreeScene.isWebGPUActive()) {
+            // Switched to SAT while the renderer initialised: leave the loop
+            // stopped. Coming back to SCHEMA runs this again.
+            if (mapEl.style.display !== "none") return;
             NCZ.ThreeScene.startRenderLoop();
             if (GAMELIGHT) applyGameLightRef();
             // Sync the 2D viewport into the 3D camera, but only once the scene
