@@ -9,7 +9,8 @@
  * The shared "interface" both views satisfy:
  *   setMods(mods, nexusThumbs, tagsDict) - build pins from data
  *   applyFilters(visibleIdSet)           - toggle which pins render
- *   focusMod(modId)                       - fly to mod, then open popup
+ *   focusMod(modId)                       - fly to mod, then open popup (held until sceneReady)
+ *   sceneReady()                          - scene loaded and posed; run a held focusMod
  *   setPanelPinFocus(modIds, selectedId)  - dim a cluster's pins, keep the
  *                                           selected one at full opacity
  *   closePopup()                          - programmatic close
@@ -85,6 +86,10 @@ const ThreeMarkers = (() => {
   // default; show()/hide() toggle .visible and update text/position.
   let tooltipObj = null;
   let tooltipText = null;
+
+  // A focusMod() that arrived before the scene could honour it; see sceneReady.
+  let _sceneReady = false;
+  let _pendingFocusId = null;
 
   // Cached so focusMod can rebuild popups without re-passing data
   let _modsState = { mods: [], nexusThumbs: {}, tagsDict: {} };
@@ -683,7 +688,33 @@ const ThreeMarkers = (() => {
     history.replaceState(null, '', url.toString());
   }
 
+  // The scene has finished loading and posed its camera; called once by
+  // three-scene.js, after playIntro(). Runs the focus that arrived too early.
+  function sceneReady() {
+    _sceneReady = true;
+    const modId = _pendingFocusId;
+    _pendingFocusId = null;
+    if (!modId) return;
+    // ?mod= still naming it is the test that the request stands: closing the
+    // pin in the 2D view while the 3D one loaded clears the parameter.
+    const param = new URLSearchParams(window.location.search).get(NCZ.URL_PARAM_MOD);
+    const mod = _modsState.mods.find((m) => m.id === modId);
+    if (mod && param === NCZ.modLinkId(mod)) focusMod(modId);
+  }
+
   function focusMod(modId) {
+    // Before the scene is ready there is nothing to fly to: the pins may not
+    // exist (data can beat the renderer's async init), and playIntro() would
+    // reset the camera over any fly that did run. Hold the request instead.
+    // ?mod= is synced now, so playIntro() skips its fly-in and a switch to the
+    // 2D view opens the same pin.
+    if (!_sceneReady) {
+      const mod = _modsState.mods.find((m) => m.id === modId);
+      if (!mod) return;
+      _pendingFocusId = modId;
+      syncUrlForMod(mod);
+      return;
+    }
     const pin = pins.get(modId);
     if (!pin) return;
     // Sync ?mod= EAGERLY. openPopup (which also syncs) runs deferred as the
@@ -907,6 +938,7 @@ const ThreeMarkers = (() => {
     applyFilters,
     getVisibleModIds,
     focusMod,
+    sceneReady,
     setPanelPinFocus,
     setForcedIndividualIds,
     setEmptyClickHandler,
