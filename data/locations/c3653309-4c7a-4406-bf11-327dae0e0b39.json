@@ -1,0 +1,24 @@
+{
+    "id": "c3653309-4c7a-4406-bf11-327dae0e0b39",
+    "name": "The Zenitex 'Corpo Plaza' Defense Center",
+    "nexus_id": "41105",
+    "category": "new-location",
+    "coordinates": [
+        -1664.5516,
+        184.5045,
+        7.9183
+    ],
+    "yaw": 48.763,
+    "tags": [
+        "corpo",
+        "neomilitarism",
+        "shop"
+    ],
+    "authors": [
+        "ScorpionTank"
+    ],
+    "description": "Welcome to Zenitex. Adds a lore-friendly interior location in Corpo Plaza with a unique aesthetic, custom NPCs, lore, and vendors selling Zenitex equipment.",
+    "status": "published",
+    "added_at": "2026-12-19T22:41:24.689Z",
+    "modified_at": "2026-12-19T22:41:24.689Z"
+}

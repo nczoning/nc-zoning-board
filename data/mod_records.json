@@ -5796,6 +5796,23 @@
         "modified_at": "2026-12-06T21:26:51.413Z"
     },
     {
+        "nexus_id": "41105",
+        "display_name": null,
+        "category": "new-location",
+        "authors": [
+            "ScorpionTank"
+        ],
+        "credits": null,
+        "description": "Welcome to Zenitex. Adds a lore-friendly interior location in Corpo Plaza with a unique aesthetic, custom NPCs, lore, and vendors selling Zenitex equipment.",
+        "tags": [
+            "corpo",
+            "neomilitarism",
+            "shop"
+        ],
+        "added_at": "2026-12-19T22:41:24.689Z",
+        "modified_at": "2026-12-19T22:41:24.689Z"
+    },
+    {
         "nexus_id": "41167",
         "display_name": null,
         "category": "location-overhaul",
