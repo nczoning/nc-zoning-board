@@ -3543,19 +3543,11 @@
     absent: 'missing',
   };
 
+  /** Why a mod the Worker will NOT handle by itself is still on the map. */
   function modStatusNote(r) {
-    const gone = MOD_GONE[r.status];
-    if (!gone) {
+    if (!MOD_GONE[r.status]) {
       return `Nexus reports this mod as "${r.status}", which this dashboard has not been taught. `
         + 'The pin is still up, and stays up until someone hides the record.';
-    }
-    if (r.withheld) {
-      return `The mod is ${gone} on Nexus, so its pin is off the map. It returns by itself `
-        + 'if the mod does. The record itself has not been edited.';
-    }
-    if (r.withhold_due_at) {
-      return `The pin comes off the map on ${new Date(r.withhold_due_at).toLocaleDateString()} `
-        + `if the mod is still ${gone}.`;
     }
     // Over the Worker's cap, which reads as a Nexus fault.
     return 'The pin is still up and stays up: too many mods went at once for this to be '
@@ -3596,21 +3588,16 @@
   }
 
   /**
-   * One confirmed mod. Borrows the Alerts tab's card rather than defining a
-   * second one: same severity stripe, same head/body/foot, and the two panels
-   * report the same kind of thing.
+   * One mod that needs a person. Borrows the Alerts tab's card: the two report
+   * the same kind of thing.
    */
   function modStatusEntry(r) {
     const days = daysSince(r.first_seen_at);
-    // The stripe carries the difference the reader has to see first: a pin that
-    // is already down is a stronger statement than one still waiting.
-    const severity = r.withheld ? 'error' : 'warn';
-    return h('div', { class: `alert-entry sev-${severity}` },
+    return h('div', { class: 'alert-entry sev-warn' },
       h('div', { class: 'alert-head' },
         h('span', { class: 'alert-sev', text: modStatusLabel(r.status) }),
         h('strong', { class: 'alert-title', text: r.mod_name || 'Name unknown' }),
         nexusLink(r.nexus_id),
-        r.withheld ? h('span', { class: 'chip', text: 'pin withheld' }) : null,
         h('span', { class: 'spacer', style: 'flex:1' }),
         h('span', { class: 'muted', text: `${r.streak} sweeps` }),
         timeEl(r.first_seen_at)),
@@ -3629,40 +3616,63 @@
         }, `Open ${l.name}`))));
   }
 
+  /** One mod the Worker is handling: a single line, the pin names open the record. */
+  function modGoneRow(r) {
+    const days = daysSince(r.first_seen_at);
+    return h('li', {},
+      h('span', {}, r.locations.length
+        ? r.locations.flatMap((l, i) => [i ? ', ' : null, h('button', {
+          type: 'button',
+          class: 'mod-gone-pin',
+          title: 'Open this record',
+          onclick: () => { switchTab('locations'); selectLocation(l.id); },
+        }, l.name)])
+        : r.mod_name || 'Name unknown'),
+      nexusLink(r.nexus_id),
+      h('span', { class: 'muted', text: `${MOD_GONE[r.status]} ${days} day${days === 1 ? '' : 's'}` }),
+      h('span', {
+        class: 'muted',
+        text: r.withheld ? 'off the map'
+          : `comes off ${new Date(r.withhold_due_at).toLocaleDateString()}`,
+      }));
+  }
+
   /**
-   * The panel. Collapses to one muted line on a quiet day, like the alerts
-   * panel above it, and says what it is NOT showing rather than implying the
-   * confirmed rows are everything being tracked.
+   * The panel. What the Worker handles by itself is one line that opens into a
+   * list, because there is nothing to do about it. Only a mod it will not act
+   * on gets a card.
    */
   function renderNexusStatus() {
     const box = $('#overview-mod-status');
     if (!box) return;
 
-    const rows = state.nexusMods;
-    const open = rows.filter((r) => r.flagged_at);
-    const watching = rows.filter((r) => !r.flagged_at).length;
-    const aside = watching ? `${watching} not confirmed yet` : '';
+    const open = state.nexusMods.filter((r) => r.flagged_at);
+    const handled = open.filter((r) => r.withheld || r.withhold_due_at);
+    const needsHand = open.filter((r) => !handled.includes(r));
 
     if (!open.length) {
-      replace(box, h('p', {
-        class: 'muted',
-        text: `Every pin points at a mod Nexus still publishes${aside ? ` (${aside})` : ''}.`,
-      }));
+      replace(box, h('p', { class: 'muted', text: 'Every pin points at a mod Nexus still publishes.' }));
       return;
     }
 
-    // Withheld first: those pins are already off the map, and the rest are
-    // still waiting.
-    const RANK = { wastebinned: 0, removed: 0, hidden: 1, not_published: 1, absent: 2 };
-    const sorted = [...open].sort(
-      (a, b) => Number(b.withheld) - Number(a.withheld)
-        || (RANK[a.status] ?? 9) - (RANK[b.status] ?? 9)
-        || String(a.first_seen_at).localeCompare(String(b.first_seen_at)),
-    );
+    // Soonest change first: pins still up, then the most recently taken down.
+    handled.sort((a, b) => Number(a.withheld) - Number(b.withheld)
+      || String(b.first_seen_at).localeCompare(String(a.first_seen_at)));
+    const off = handled.filter((r) => r.withheld).length;
+    const due = handled.length - off;
+    const mods = (n) => `${n} mod${n === 1 ? '' : 's'}`;
 
+    // This runs again on every refresh, which must not close the list.
+    const wasOpen = Boolean(box.querySelector('details')?.open);
     replace(box,
-      sorted.map(modStatusEntry),
-      aside ? h('p', { class: 'muted', text: `Also tracked: ${aside}.` }) : null);
+      needsHand.map(modStatusEntry),
+      handled.length ? h('details', { open: wasOpen },
+        h('summary', {
+          text: [off ? `${mods(off)} off the map` : null, due ? `${mods(due)} coming off` : null]
+            .filter(Boolean).join(', '),
+        }),
+        h('p', { class: 'muted', text: 'Pins return by themselves when the mod does.' }),
+        h('ul', { class: 'mod-gone' }, handled.map(modGoneRow))) : null);
   }
 
   // -------------------------------------------------- narrow-screen nav --
